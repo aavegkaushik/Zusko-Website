@@ -8,7 +8,7 @@
 // ============================================================================
 
 export const THEME_CONFIG = {
-  isDiwaliThemeEnabled: true,
+  isDiwaliThemeEnabled: false,
 };
 
 export default THEME_CONFIG;
