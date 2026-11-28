@@ -20,6 +20,7 @@ import {
   RefreshCw,
   MapPin,
   Calendar,
+  Clock,
   ChevronDown,
   ChevronUp,
   MessageCircle,
@@ -565,7 +566,11 @@ export default function Payment() {
                 </div>
 
                 {/* Mini bill breakdown metrics */}
-                <div className="mt-5 pt-4 border-t border-white/10 grid grid-cols-3 gap-3">
+                <div
+                  className={`mt-5 pt-4 border-t border-white/10 grid gap-3 ${
+                    orderData.customSlotFee > 0 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"
+                  }`}
+                >
                   {[
                     {
                       label: "Items Total",
@@ -583,6 +588,15 @@ export default function Payment() {
                       label: "Handling Fee",
                       val: `₹${orderData.handlingFee ?? 15}`,
                     },
+                    ...(orderData.customSlotFee > 0
+                      ? [
+                          {
+                            label: "Custom Slot",
+                            val: `₹${orderData.customSlotFee}`,
+                            isAccent: true,
+                          },
+                        ]
+                      : []),
                   ].map((row) => (
                     <div key={row.label} className="min-w-0">
                       <p
@@ -594,7 +608,11 @@ export default function Payment() {
                       <p
                         className="text-xs sm:text-sm font-black truncate"
                         style={{
-                          color: row.highlight ? "#34D399" : "#FFFFFF",
+                          color: row.highlight
+                            ? "#34D399"
+                            : row.isAccent
+                            ? "#FFD700"
+                            : "#FFFFFF",
                         }}
                       >
                         {row.val}
@@ -1162,6 +1180,14 @@ export default function Payment() {
                     ₹{orderData.handlingFee ?? 15}
                   </span>
                 </div>
+                {orderData.customSlotFee > 0 && (
+                  <div className="flex justify-between text-amber-700 font-bold">
+                    <span className="flex items-center gap-1">
+                      <Clock size={11} className="text-amber-500" /> Custom Time Slot
+                    </span>
+                    <span>₹{orderData.customSlotFee}</span>
+                  </div>
+                )}
               </div>
 
               {/* Total & Action Area */}

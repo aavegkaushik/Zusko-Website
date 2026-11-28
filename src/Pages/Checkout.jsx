@@ -275,6 +275,27 @@ function LocationPicker({ position, onSelect }) {
   ) : null;
 }
 
+const getLocalDateString = () => {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const formatExactTime12h = (hhmm) => {
+  if (!hhmm || !String(hhmm).includes(":")) return "";
+  const [hStr, mStr] = String(hhmm).split(":");
+  const h = Number(hStr);
+  const m = Number(mStr);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return hhmm;
+  const period = h >= 12 ? "PM" : "AM";
+  const h12 = h % 12 || 12;
+  return `${h12}:${String(m).padStart(2, "0")} ${period}`;
+};
+
+const CUSTOM_SLOT_FEE = 99;
+
 export default function Checkout() {
   const {
     cart,
@@ -363,6 +384,11 @@ export default function Checkout() {
 
   const pincode = watch("pincode");
   const selectedDate = watch("date");
+  const selectedTime = watch("time");
+  const customTimeValue = watch("customTime");
+  const isCustomSlot =
+    !PRE_BOOKING_CONFIG.isEnabled && selectedTime === "custom";
+  const customSlotFee = isCustomSlot ? CUSTOM_SLOT_FEE : 0;
 
   const selectedAddress = useMemo(
     () => savedAddresses.find((a) => a._id === selectedAddressId) || null,
@@ -370,8 +396,14 @@ export default function Checkout() {
   );
 
   const finalAmount = useMemo(
-    () => Math.max(0, Number(finalTotal || 0) + Number(deliveryFee || 0)),
-    [finalTotal, deliveryFee]
+    () =>
+      Math.max(
+        0,
+        Number(finalTotal || 0) +
+          Number(deliveryFee || 0) +
+          Number(customSlotFee || 0)
+      ),
+    [finalTotal, deliveryFee, customSlotFee]
   );
 
   useEffect(() => {
@@ -964,9 +996,7 @@ export default function Checkout() {
 
     if (!selectedDate) return allSlots;
 
-    const today = new Date()
-      .toISOString()
-      .split("T")[0];
+    const today = getLocalDateString();
 
     if (selectedDate !== today) return allSlots;
 
@@ -976,6 +1006,17 @@ export default function Checkout() {
       (slot) => slot.endHour > currentHour
     );
   };
+
+  useEffect(() => {
+    if (PRE_BOOKING_CONFIG.isEnabled) return;
+    if (!selectedTime || selectedTime === "custom") return;
+
+    const slots = getAvailableTimeSlots();
+    const stillAvailable = slots.some((s) => s.label === selectedTime);
+    if (!stillAvailable) {
+      setValue("time", "", { shouldValidate: true });
+    }
+  }, [selectedDate]);
 
   const onSubmit = async (data) => {
     let resolvedFullAddress = "";
@@ -1081,6 +1122,13 @@ export default function Checkout() {
               phone: (isBietCampusSelected ? user?.phone : selectedAddress?.phone) || user.phone,
             };
 
+      const formattedCustomTime = isCustomSlot
+        ? formatExactTime12h(data.customTime)
+        : "";
+      const resolvedPickupTime = isCustomSlot
+        ? `${formattedCustomTime} (Custom Slot)`
+        : data.time;
+
       const orderData = {
         vendorId:
           "6962ad3e962db6a05ddb10dd",
@@ -1092,7 +1140,9 @@ export default function Checkout() {
 
         pickup: {
           date: data.date,
-          time: data.time,
+          time: resolvedPickupTime,
+          isCustomSlot,
+          customTime: isCustomSlot ? data.customTime : "",
         },
 
         address: {
@@ -1132,6 +1182,7 @@ export default function Checkout() {
         promotionalDiscount: promotionalDiscount || 0,
         deliveryFee,
         handlingFee: handlingCharge,
+        customSlotFee,
         total: finalAmount,
         discount,
         couponCode: coupon || null,
@@ -2124,11 +2175,7 @@ export default function Checkout() {
 
                         <input
                           type="date"
-                          min={
-                            new Date()
-                              .toISOString()
-                              .split("T")[0]
-                          }
+                          min={getLocalDateString()}
                           {...register("date", {
                             required:
                               "Select a pickup date",
@@ -2156,14 +2203,16 @@ export default function Checkout() {
                           border:
                             errors.time
                               ? "1.5px solid #FCA5A5"
+                              : isCustomSlot
+                              ? "1.5px solid #FFD700"
                               : "1.5px solid #EFEFEF",
-                          background: "white",
+                          background: isCustomSlot ? "#FFFDF5" : "white",
                         }}
                       >
                         <div className="pl-4">
                           <Clock
                             size={16}
-                            color="#9CA3AF"
+                            color={isCustomSlot ? "#D97706" : "#9CA3AF"}
                           />
                         </div>
 
@@ -2187,6 +2236,9 @@ export default function Checkout() {
                               </option>
                             )
                           )}
+                          <option value="custom">
+                            Custom Slot (Exact Time) — +₹{CUSTOM_SLOT_FEE}
+                          </option>
                         </select>
 
                         <div className="pr-4">
@@ -2207,17 +2259,131 @@ export default function Checkout() {
                     </div>
                   </div>
 
+                  {/* EXACT TIME PICKER WHEN CUSTOM SLOT IS SELECTED */}
+                  <AnimatePresence initial={false}>
+                    {isCustomSlot && (
+                      <motion.div
+                        initial={{ opacity: 0, y: -6, height: 0 }}
+                        animate={{ opacity: 1, y: 0, height: "auto" }}
+                        exit={{ opacity: 0, y: -6, height: 0 }}
+                        className="overflow-hidden"
+                      >
+                        <div
+                          className="p-3.5 sm:p-4 rounded-2xl space-y-3"
+                          style={{
+                            background:
+                              "linear-gradient(135deg, #FFFDF5 0%, #FEF9E7 100%)",
+                            border: errors.customTime
+                              ? "1.5px solid #FCA5A5"
+                              : "1.5px solid rgba(245, 158, 11, 0.45)",
+                          }}
+                        >
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-2">
+                              <span className="w-7 h-7 rounded-xl bg-amber-400 text-black flex items-center justify-center shrink-0">
+                                <Clock size={14} />
+                              </span>
+                              <div>
+                                <p className="text-xs font-black text-gray-900 uppercase tracking-wide">
+                                  Choose Exact Pickup Time
+                                </p>
+                                <p className="text-[10px] text-amber-800 font-medium">
+                                  Priority doorstep pickup at your selected time
+                                </p>
+                              </div>
+                            </div>
+
+                            <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-[#101010] text-[#FFD700] shrink-0">
+                              +₹{CUSTOM_SLOT_FEE} Charge
+                            </span>
+                          </div>
+
+                          <div className="grid sm:grid-cols-[1fr_auto] gap-2.5 items-center">
+                            <div
+                              className="flex items-center rounded-xl overflow-hidden bg-white"
+                              style={{
+                                border: errors.customTime
+                                  ? "1.5px solid #FCA5A5"
+                                  : "1.5px solid #FDE68A",
+                              }}
+                            >
+                              <div className="pl-3.5">
+                                <Clock size={15} className="text-amber-600" />
+                              </div>
+                              <input
+                                type="time"
+                                {...register("customTime", {
+                                  required: isCustomSlot
+                                    ? "Please select an exact pickup time"
+                                    : false,
+                                  validate: (val) => {
+                                    if (!isCustomSlot) return true;
+                                    if (!val || !/^\d{2}:\d{2}$/.test(val)) {
+                                      return "Please enter a valid exact time";
+                                    }
+                                    if (selectedDate === getLocalDateString()) {
+                                      const [h, m] = val.split(":").map(Number);
+                                      const now = new Date();
+                                      if (
+                                        h * 60 + m <=
+                                        now.getHours() * 60 + now.getMinutes()
+                                      ) {
+                                        return "Selected time has already passed. Choose an upcoming time.";
+                                      }
+                                    }
+                                    return true;
+                                  },
+                                })}
+                                className="flex-1 px-3 py-2.5 bg-transparent outline-none text-sm font-bold text-gray-900 min-w-0"
+                              />
+                            </div>
+
+                            {customTimeValue && (
+                              <div className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-amber-200 text-xs font-black text-gray-900 shadow-2xs">
+                                <CheckCircle
+                                  size={13}
+                                  className="text-emerald-600 shrink-0"
+                                />
+                                <span>{formatExactTime12h(customTimeValue)}</span>
+                              </div>
+                            )}
+                          </div>
+
+                          {errors.customTime && (
+                            <p className="flex items-center gap-1 text-[11px] font-medium text-red-500">
+                              <AlertCircle size={11} />
+                              {errors.customTime.message}
+                            </p>
+                          )}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
                   <div
                     className="flex items-start gap-2.5 px-3 py-2.5 rounded-xl"
                     style={{
-                      background: "#F8F9FB",
+                      background: isCustomSlot ? "#FFF9E6" : "#F8F9FB",
+                      border: isCustomSlot ? "1px solid #FDE68A" : "none",
                     }}
                   >
                     <span className="text-base shrink-0">
                       ⚡
                     </span>
-                    <p className="text-[11px] text-gray-500 leading-relaxed">
-                      Our team will arrive within your selected slot. You'll get an email confirmation once your order is placed.
+                    <p className="text-[11px] text-gray-600 leading-relaxed">
+                      {isCustomSlot ? (
+                        <>
+                          <strong>Custom Exact-Time Pickup:</strong> Our rider will arrive right around{" "}
+                          <strong className="text-gray-900">
+                            {customTimeValue
+                              ? formatExactTime12h(customTimeValue)
+                              : "your chosen time"}
+                          </strong>
+                          . A ₹{CUSTOM_SLOT_FEE} priority slot charge is added to your total cart.
+                        </>
+                      ) : (
+                        "Our team will arrive within your selected slot. You'll get an email confirmation once your order is placed."
+                      )}
                     </p>
                   </div>
                 </>
@@ -2470,6 +2636,18 @@ export default function Checkout() {
                     ₹{handlingCharge}
                   </span>
                 </div>
+
+                {customSlotFee > 0 && (
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="flex items-center gap-1 text-amber-700 font-medium">
+                      <Clock size={12} className="text-amber-500" />
+                      Custom Time Slot
+                    </span>
+                    <span className="font-bold text-amber-700">
+                      +₹{customSlotFee}
+                    </span>
+                  </div>
+                )}
 
                 {totalSavings > 0 && (
                   <div className="pt-1.5 border-t border-dashed border-gray-200">

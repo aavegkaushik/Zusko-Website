@@ -928,6 +928,12 @@ export default function EnhancedTrackOrder() {
                     <span>Handling Charges</span>
                     <span className="font-bold text-gray-900">₹{order.handlingFee || 0}</span>
                   </div>
+                  {order.customSlotFee > 0 && (
+                    <div className="flex justify-between gap-4 font-bold text-amber-700">
+                      <span>Custom Time Slot</span>
+                      <span>₹{order.customSlotFee}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between gap-4 text-gray-600">
                     <span>Delivery Charges</span>
                     <span className="font-bold text-gray-900">

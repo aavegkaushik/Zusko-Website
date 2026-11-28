@@ -857,6 +857,16 @@ export default function MyOrders() {
                               </div>
                             )}
 
+                            {order.customSlotFee > 0 && (
+                              <div className="flex justify-between text-amber-700 font-medium">
+                                <span>Custom Time Slot</span>
+
+                                <span>
+                                  ₹{Number(order.customSlotFee).toFixed(2)}
+                                </span>
+                              </div>
+                            )}
+
                             <div className="border-t border-gray-100 pt-3 mt-3 flex justify-between text-base">
                               <span className="font-bold">Total Paid</span>
 

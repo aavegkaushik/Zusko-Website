@@ -657,6 +657,10 @@ Answer politely, concisely and helpfully in easy-to-understand Hinglish or Engli
             currentOrder.total;
           const deliveryFee = currentOrder.deliveryFee > 0 ? `₹${currentOrder.deliveryFee}` : "FREE";
           const handlingFee = currentOrder.handlingFee ? `₹${currentOrder.handlingFee}` : "₹0";
+          const customSlotLine =
+            currentOrder.customSlotFee > 0
+              ? `\n• **Custom Time Slot**: ₹${currentOrder.customSlotFee}`
+              : "";
           const discountText =
             currentOrder.discount > 0 ? `-₹${currentOrder.discount}` : "None";
 
@@ -665,7 +669,7 @@ Answer politely, concisely and helpfully in easy-to-understand Hinglish or Engli
             currentOrder.payment?.status?.toUpperCase() || "PENDING";
 
           return {
-            text: `💳 **Bill Breakdown for ${orderCode}**:\n\n• **Items Subtotal**: ₹${subtotal}\n• **Delivery Charges**: ${deliveryFee}\n• **Handling Fee**: ${handlingFee}\n• **Coupon Discount**: ${discountText}\n\n💵 **Final Total**: **₹${currentOrder.total}**\n• **Payment Method**: ${method}\n• **Payment Status**: **${paymentStatus}**`,
+            text: `💳 **Bill Breakdown for ${orderCode}**:\n\n• **Items Subtotal**: ₹${subtotal}\n• **Delivery Charges**: ${deliveryFee}\n• **Handling Fee**: ${handlingFee}${customSlotLine}\n• **Coupon Discount**: ${discountText}\n\n💵 **Final Total**: **₹${currentOrder.total}**\n• **Payment Method**: ${method}\n• **Payment Status**: **${paymentStatus}**`,
             followUpOptions: [
               { label: "📍 Track Order", query: "Where is my order?", id: "track_order" },
               { label: "🧺 Clothes List", query: "What clothes did I give?", id: "clothes_list" },
