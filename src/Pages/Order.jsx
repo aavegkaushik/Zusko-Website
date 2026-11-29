@@ -4,8 +4,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   Search, X, Sparkles,
   ChevronLeft, ChevronRight, Clock, Zap, Wind, Droplets, Layers,
-  Check, ArrowUp, AlertTriangle, Trash2, Plus, Minus,
-  ShoppingBag, ChevronUp, ChevronDown, RefreshCw, Play, Pause
+  Check, ArrowUp, ArrowUpRight, AlertTriangle, Trash2, Plus, Minus,
+  ShoppingBag, ChevronUp, ChevronDown, RefreshCw, Play, Pause, TrendingUp
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
@@ -113,6 +113,24 @@ const getItemEmoji = (name = "", variant = "") => {
   if (lower.includes("curtain")) return "🪟";
   if (lower.includes("carpet")) return "🪄";
   return "🧺";
+};
+
+// Safely highlights matched query substring without regex compilation overhead
+const renderHighlightedText = (text = "", query = "") => {
+  const source = String(text);
+  const cleanQuery = String(query || "").trim();
+  if (!cleanQuery) return source;
+  const idx = source.toLowerCase().indexOf(cleanQuery.toLowerCase());
+  if (idx === -1) return source;
+  return (
+    <>
+      {source.slice(0, idx)}
+      <mark className="bg-amber-200/80 text-gray-950 rounded px-0.5 font-black">
+        {source.slice(idx, idx + cleanQuery.length)}
+      </mark>
+      {source.slice(idx + cleanQuery.length)}
+    </>
+  );
 };
 
 // ─── HORIZONTAL CAROUSEL HELPERS ─────────────────────────────────────────────
@@ -295,12 +313,34 @@ export default function BookLaundry() {
   const [showMobileCareDetails, setShowMobileCareDetails] = useState(false);
   const [autoScrollServices, setAutoScrollServices] = useState(false);
   const [autoScrollCategories, setAutoScrollCategories] = useState(false);
+  const [isSuggestionsOpen, setIsSuggestionsOpen] = useState(false);
+  const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(-1);
 
   const serviceSectionRef = useRef(null);
   const serviceScrollRef = useRef(null);
   const categoryScrollRef = useRef(null);
   const serviceCardRefs = useRef({});
   const categoryCardRefs = useRef({});
+  const searchContainerRef = useRef(null);
+  const searchInputRef = useRef(null);
+  const itemsSectionRef = useRef(null);
+
+  // Close search suggestions on outside click/tap without blocking option clicks
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target)) {
+        setIsSuggestionsOpen(false);
+        setSearchFocused(false);
+        setActiveSuggestionIdx(-1);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("touchstart", handleOutside, { passive: true });
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("touchstart", handleOutside);
+    };
+  }, []);
 
   const {
     pauseUntilRef: servicePauseUntilRef,
@@ -371,7 +411,11 @@ export default function BookLaundry() {
     }
   }, [cart.length, isMobileCartOpen]);
 
-  const getItemQty = (item) => {
+  const getCartQtyForPricingItem = (
+    item,
+    serviceName = item.service,
+    careLevel = serviceName === "Dry Clean" ? item.careLevel || "regular" : null
+  ) => {
     return (
       cart.find(
         (i) =>
@@ -379,12 +423,45 @@ export default function BookLaundry() {
             ? String(i.pricingId) === String(item._id)
             : i.name === item.name &&
               i.variant === (item.variant || "") &&
-              i.service === selectedService) &&
-          (selectedService === "Dry Clean"
-            ? (i.careLevel || "regular") === selectedCareLevel
+              i.service === serviceName) &&
+          (serviceName === "Dry Clean"
+            ? (i.careLevel || "regular") === (careLevel || "regular")
             : true)
       )?.qty ?? 0
     );
+  };
+
+  const getItemQty = (item) =>
+    getCartQtyForPricingItem(
+      item,
+      selectedService,
+      selectedService === "Dry Clean" ? selectedCareLevel : null
+    );
+
+  const handleQuickAddItem = (item) => {
+    const svc = item.service || selectedService;
+    const careLvl =
+      svc === "Dry Clean" ? item.careLevel || selectedCareLevel || "regular" : null;
+    const effectivePrice = Number(
+      item.finalPrice !== undefined ? item.finalPrice : item.price
+    );
+
+    addItem({
+      ...item,
+      pricingId: item._id,
+      price: effectivePrice,
+      finalPrice: effectivePrice,
+      originalPrice:
+        item.originalPrice !== undefined ? Number(item.originalPrice) : Number(item.price),
+      discountAmount: item.discountAmount || 0,
+      discountPercentage: item.discountPercentage || 0,
+      isDiscounted: Boolean(item.isDiscounted),
+      appliedPromotion: item.appliedPromotion || null,
+      appliedPromotionName: item.appliedPromotionName || "",
+      service: svc,
+      careLevel: careLvl,
+      category: item.category || selectedCategory,
+    });
   };
 
   const isSearchActive = search.trim().length > 0;
@@ -395,6 +472,145 @@ export default function BookLaundry() {
     svcName === "Dry Clean"
       ? (item.careLevel || "regular") === careLvl
       : (item.careLevel || "regular") === "regular";
+
+  // Popular quick search chips shown before typing (sourced from real catalog items)
+  const popularSearchChips = (() => {
+    const priorityNames = [
+      "Shirt",
+      "T-Shirt",
+      "Jeans",
+      "Trousers",
+      "Kurti",
+      "Saree",
+      "Bedsheet",
+      "Jacket",
+      "Blanket",
+      "Blazer",
+    ];
+    const pool = pricing.filter((item) => item.service === selectedService);
+    const source = pool.length > 0 ? pool : pricing;
+    const seen = new Set();
+    const collected = [];
+
+    for (const target of priorityNames) {
+      const match = source.find((item) =>
+        String(item.name || "").toLowerCase().includes(target.toLowerCase())
+      );
+      if (match && !seen.has(match.name)) {
+        seen.add(match.name);
+        collected.push({ name: match.name, variant: match.variant || "" });
+      }
+      if (collected.length >= 7) break;
+    }
+
+    if (collected.length < 7) {
+      for (const item of source) {
+        if (item.name && !seen.has(item.name)) {
+          seen.add(item.name);
+          collected.push({ name: item.name, variant: item.variant || "" });
+        }
+        if (collected.length >= 7) break;
+      }
+    }
+
+    return collected.length > 0
+      ? collected
+      : priorityNames.slice(0, 6).map((name) => ({ name, variant: "" }));
+  })();
+
+  // Ranked autocomplete suggestions across active service first, then other services
+  const searchSuggestions = isSearchActive
+    ? pricing
+        .map((item) => {
+          const nameLower = String(item.name || "").toLowerCase();
+          const variantLower = String(item.variant || "").toLowerCase();
+          const categoryLower = String(item.category || "").toLowerCase();
+          const serviceLower = String(item.service || "").toLowerCase();
+          const descLower = String(item.description || "").toLowerCase();
+          const combined = `${nameLower} ${variantLower} ${categoryLower} ${serviceLower} ${descLower}`;
+
+          if (!combined.includes(searchQuery)) return null;
+
+          let score = 0;
+          if (nameLower === searchQuery) score += 120;
+          else if (nameLower.startsWith(searchQuery)) score += 70;
+          else if (nameLower.split(/[\s/-]+/).some((w) => w.startsWith(searchQuery))) score += 45;
+          else if (nameLower.includes(searchQuery)) score += 28;
+          else score += 12;
+
+          if (variantLower.includes(searchQuery)) score += 14;
+          if (item.service === selectedService) score += 30;
+          if (item.service === "Dry Clean" && (item.careLevel || "regular") === selectedCareLevel) {
+            score += 10;
+          }
+          if (item.category === selectedCategory) score += 5;
+
+          return { item, score };
+        })
+        .filter(Boolean)
+        .sort(
+          (a, b) =>
+            b.score - a.score ||
+            Number(a.item.sortOrder || 0) - Number(b.item.sortOrder || 0) ||
+            String(a.item.name).localeCompare(String(b.item.name))
+        )
+        .slice(0, 8)
+        .map((entry) => entry.item)
+    : [];
+
+  const handleSelectSuggestion = (item) => {
+    const targetService = item.service || selectedService;
+    if (targetService !== selectedService) {
+      setSelectedService(targetService);
+    }
+    if (targetService === "Dry Clean") {
+      setSelectedCareLevel(item.careLevel === "premium" ? "premium" : "regular");
+    } else {
+      setSelectedCareLevel("regular");
+    }
+    if (item.category) {
+      setSelectedCategory(item.category);
+    }
+    setSearch(item.name || "");
+    setIsSuggestionsOpen(false);
+    setSearchFocused(false);
+    setActiveSuggestionIdx(-1);
+
+    requestAnimationFrame(() => {
+      itemsSectionRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    });
+  };
+
+  const applyQuickChip = (chipName) => {
+    const hasInCurrentSvc = pricing.some(
+      (item) =>
+        item.service === selectedService &&
+        String(item.name || "").toLowerCase().includes(chipName.toLowerCase())
+    );
+    if (!hasInCurrentSvc) {
+      const firstMatch = pricing.find((item) =>
+        String(item.name || "").toLowerCase().includes(chipName.toLowerCase())
+      );
+      if (firstMatch?.service) {
+        setSelectedService(firstMatch.service);
+      }
+    }
+
+    setSearch(chipName);
+    setIsSuggestionsOpen(false);
+    setSearchFocused(false);
+    setActiveSuggestionIdx(-1);
+
+    requestAnimationFrame(() => {
+      itemsSectionRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    });
+  };
 
   // Total catalog items per service
   const serviceCatalogCounts = services.reduce((acc, svc) => {
@@ -841,72 +1057,396 @@ export default function BookLaundry() {
       </div>
 
       {/* ══════════════════════════════════════════
-          SEARCH BAR — floats over hero bottom
+          SEARCH BAR + LIVE SUGGESTIONS — floats over hero bottom
       ══════════════════════════════════════════ */}
       <div
         className="w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-16 xl:px-24"
-        style={{ marginTop: "-22px", position: "relative", zIndex: 30 }}
+        style={{ marginTop: "-22px", position: "relative", zIndex: 40 }}
       >
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.35, type: "spring", stiffness: 220 }}
-          className="relative overflow-hidden"
-          style={{
-            background: "rgba(255,255,255,0.98)",
-            borderRadius: "18px",
-            boxShadow: searchFocused
-              ? "0 0 0 3px rgba(255,215,0,0.35), 0 8px 30px rgba(0,0,0,0.12)"
-              : "0 4px 24px rgba(0,0,0,0.09)",
-            transition: "box-shadow 0.2s ease",
-            maxWidth: "100%",
-          }}
-        >
-          <Search
-            size={18}
-            className="absolute left-4 sm:left-5 top-1/2 -translate-y-1/2 pointer-events-none"
-            style={{ color: searchFocused ? "#EAB308" : "#9CA3AF", transition: "color 0.2s" }}
-          />
+        <div ref={searchContainerRef} className="relative">
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.35, type: "spring", stiffness: 220 }}
+            className="relative overflow-hidden"
+            style={{
+              background: "rgba(255,255,255,0.98)",
+              borderRadius: "18px",
+              boxShadow: searchFocused
+                ? "0 0 0 3px rgba(255,215,0,0.35), 0 8px 30px rgba(0,0,0,0.12)"
+                : "0 4px 24px rgba(0,0,0,0.09)",
+              transition: "box-shadow 0.2s ease",
+              maxWidth: "100%",
+            }}
+          >
+            <Search
+              size={18}
+              className="absolute left-4 sm:left-5 top-1/2 -translate-y-1/2 pointer-events-none"
+              style={{ color: searchFocused ? "#EAB308" : "#9CA3AF", transition: "color 0.2s" }}
+            />
 
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onFocus={() => setSearchFocused(true)}
-            onBlur={() => setSearchFocused(false)}
-            placeholder=""
-            className="w-full h-[52px] sm:h-[58px] bg-transparent outline-none text-sm sm:text-base font-semibold text-gray-900"
-            style={{ paddingLeft: "46px", paddingRight: "44px", borderRadius: "18px" }}
-          />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={search}
+              role="combobox"
+              aria-expanded={isSuggestionsOpen}
+              aria-autocomplete="list"
+              aria-label="Search clothes or laundry items"
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setIsSuggestionsOpen(true);
+                setActiveSuggestionIdx(-1);
+              }}
+              onFocus={() => {
+                setSearchFocused(true);
+                setIsSuggestionsOpen(true);
+              }}
+              onKeyDown={(e) => {
+                const count = isSearchActive
+                  ? searchSuggestions.length
+                  : popularSearchChips.length;
 
-          {!search && (
-            <div
-              className="absolute inset-y-0 right-4 flex items-center justify-between pointer-events-none gap-2"
-              style={{ left: "46px" }}
-            >
-              <div className="text-xs sm:text-sm flex items-center gap-0.5 text-gray-400 font-medium truncate">
-                <span>{placeholderText}</span>
-                <span style={{ opacity: showCursor ? 1 : 0, transition: "opacity 0.1s" }}>|</span>
+                if (e.key === "ArrowDown" && count > 0) {
+                  e.preventDefault();
+                  setIsSuggestionsOpen(true);
+                  setActiveSuggestionIdx((prev) => (prev + 1) % count);
+                } else if (e.key === "ArrowUp" && count > 0) {
+                  e.preventDefault();
+                  setIsSuggestionsOpen(true);
+                  setActiveSuggestionIdx((prev) => (prev <= 0 ? count - 1 : prev - 1));
+                } else if (e.key === "Enter") {
+                  if (isSuggestionsOpen && activeSuggestionIdx >= 0) {
+                    e.preventDefault();
+                    if (isSearchActive && searchSuggestions[activeSuggestionIdx]) {
+                      handleSelectSuggestion(searchSuggestions[activeSuggestionIdx]);
+                    } else if (!isSearchActive && popularSearchChips[activeSuggestionIdx]) {
+                      applyQuickChip(popularSearchChips[activeSuggestionIdx].name);
+                    }
+                  } else if (isSearchActive) {
+                    setIsSuggestionsOpen(false);
+                    setActiveSuggestionIdx(-1);
+                    requestAnimationFrame(() => {
+                      itemsSectionRef.current?.scrollIntoView({
+                        behavior: "smooth",
+                        block: "start",
+                      });
+                    });
+                  }
+                } else if (e.key === "Escape") {
+                  setIsSuggestionsOpen(false);
+                  setSearchFocused(false);
+                  setActiveSuggestionIdx(-1);
+                  searchInputRef.current?.blur();
+                } else if (e.key === "Tab") {
+                  setIsSuggestionsOpen(false);
+                  setSearchFocused(false);
+                  setActiveSuggestionIdx(-1);
+                }
+              }}
+              placeholder=""
+              className="w-full h-[52px] sm:h-[58px] bg-transparent outline-none text-sm sm:text-base font-semibold text-gray-900"
+              style={{ paddingLeft: "46px", paddingRight: "44px", borderRadius: "18px" }}
+            />
+
+            {!search && (
+              <div
+                className="absolute inset-y-0 right-4 flex items-center justify-between pointer-events-none gap-2"
+                style={{ left: "46px" }}
+              >
+                <div className="text-xs sm:text-sm flex items-center gap-0.5 text-gray-400 font-medium truncate">
+                  <span>{placeholderText}</span>
+                  <span style={{ opacity: showCursor ? 1 : 0, transition: "opacity 0.1s" }}>|</span>
+                </div>
+                <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 shrink-0">
+                  in {selectedService}
+                </span>
               </div>
-              <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 shrink-0">
-                in {selectedService}
-              </span>
-            </div>
-          )}
+            )}
 
-          {search && (
-            <motion.button
-              initial={{ scale: 0.6, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              onClick={() => setSearch("")}
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center bg-gray-100 hover:bg-gray-200 transition-colors"
-              whileTap={{ scale: 0.85 }}
-              aria-label="Clear search"
-            >
-              <X size={14} color="#4B5563" />
-            </motion.button>
-          )}
-        </motion.div>
+            {search && (
+              <motion.button
+                type="button"
+                initial={{ scale: 0.6, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                onClick={() => {
+                  setSearch("");
+                  setActiveSuggestionIdx(-1);
+                  setIsSuggestionsOpen(true);
+                  searchInputRef.current?.focus();
+                }}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center bg-gray-100 hover:bg-gray-200 transition-colors cursor-pointer"
+                whileTap={{ scale: 0.85 }}
+                aria-label="Clear search"
+              >
+                <X size={14} color="#4B5563" />
+              </motion.button>
+            )}
+          </motion.div>
+
+          {/* ── LIVE SEARCH SUGGESTIONS POPOVER ─────────────── */}
+          <AnimatePresence>
+            {isSuggestionsOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: -6, scale: 0.99 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.99 }}
+                transition={{ duration: 0.16, ease: "easeOut" }}
+                role="listbox"
+                aria-label="Search suggestions"
+                className="absolute left-0 right-0 top-full mt-2 bg-white rounded-2xl border border-gray-200/90 shadow-[0_20px_50px_rgba(0,0,0,0.16)] overflow-hidden z-50"
+              >
+                <div className="max-h-[340px] sm:max-h-[400px] overflow-y-auto overscroll-contain">
+                  {pricingLoading ? (
+                    <div className="px-4 py-5 flex items-center justify-center gap-2 text-xs font-semibold text-gray-500">
+                      <RefreshCw size={14} className="animate-spin text-amber-500" />
+                      <span>Loading garment suggestions...</span>
+                    </div>
+                  ) : !isSearchActive ? (
+                    <div className="p-3.5 sm:p-4">
+                      <div className="flex items-center justify-between mb-2.5">
+                        <div className="flex items-center gap-1.5">
+                          <TrendingUp size={13} className="text-amber-500" />
+                          <span className="text-[11px] font-black uppercase tracking-wider text-gray-500">
+                            {(serviceCatalogCounts[selectedService] || 0) > 0
+                              ? `Popular in ${selectedService}`
+                              : "Popular Searches"}
+                          </span>
+                        </div>
+                        <span className="text-[10px] font-semibold text-gray-400">
+                          Tap to search
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        {popularSearchChips.map((chip, idx) => {
+                          const isHighlighted = idx === activeSuggestionIdx;
+                          return (
+                            <button
+                              key={chip.name}
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => applyQuickChip(chip.name)}
+                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all active:scale-95 cursor-pointer ${
+                                isHighlighted
+                                  ? "bg-[#101010] text-[#FFD700] border-[#101010]"
+                                  : "bg-gray-50 hover:bg-amber-50 text-gray-800 border-gray-200/80 hover:border-amber-300"
+                              }`}
+                            >
+                              <span className="text-sm leading-none">
+                                {getItemEmoji(chip.name, chip.variant)}
+                              </span>
+                              <span>{chip.name}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : searchSuggestions.length === 0 ? (
+                    <div className="p-4 sm:p-5 text-center">
+                      <p className="text-xs sm:text-sm font-bold text-gray-800">
+                        No matches for "{searchQuery}"
+                      </p>
+                      <p className="text-[11px] text-gray-400 mt-0.5 mb-3">
+                        Try searching another garment or pick a popular item below
+                      </p>
+                      <div className="flex flex-wrap justify-center gap-1.5">
+                        {popularSearchChips.slice(0, 5).map((chip) => (
+                          <button
+                            key={chip.name}
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => applyQuickChip(chip.name)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100 cursor-pointer"
+                          >
+                            <span>{getItemEmoji(chip.name, chip.variant)}</span>
+                            <span>{chip.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div>
+                      <div className="px-4 py-2 bg-gray-50/90 border-b border-gray-100 flex items-center justify-between">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-gray-500">
+                          Suggestions for "{searchQuery}"
+                        </span>
+                        <span className="text-[10px] font-bold text-gray-400">
+                          Tap item or quick-add
+                        </span>
+                      </div>
+
+                      <div className="divide-y divide-gray-100">
+                        {searchSuggestions.map((item, idx) => {
+                          const itemSvc = item.service || selectedService;
+                          const itemCareLvl =
+                            itemSvc === "Dry Clean" ? item.careLevel || "regular" : null;
+                          const effectivePrice = Number(
+                            item.finalPrice !== undefined ? item.finalPrice : item.price
+                          );
+                          const suggestionQty = getCartQtyForPricingItem(
+                            item,
+                            itemSvc,
+                            itemCareLvl
+                          );
+                          const isOtherService = itemSvc !== selectedService;
+                          const isHighlighted = idx === activeSuggestionIdx;
+
+                          return (
+                            <div
+                              key={item._id}
+                              role="option"
+                              aria-selected={isHighlighted}
+                              onMouseEnter={() => setActiveSuggestionIdx(idx)}
+                              onClick={() => handleSelectSuggestion(item)}
+                              className={`flex items-center justify-between gap-2.5 px-3.5 sm:px-4 py-2.5 transition-colors cursor-pointer ${
+                                isHighlighted ? "bg-amber-50/80" : "hover:bg-gray-50"
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-50/70 border border-amber-100 flex items-center justify-center text-lg sm:text-xl flex-shrink-0">
+                                  {getItemEmoji(item.name, item.variant)}
+                                </div>
+
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <p className="text-xs sm:text-sm font-bold text-gray-900 truncate">
+                                      {renderHighlightedText(
+                                        item.variant
+                                          ? `${item.name} (${item.variant})`
+                                          : item.name,
+                                        searchQuery
+                                      )}
+                                    </p>
+                                    {item.isDiscounted && (
+                                      <span
+                                        className="text-[9px] font-black px-1.5 py-0.5 rounded-full"
+                                        style={{ background: "#FEF3C7", color: "#92400E" }}
+                                      >
+                                        ⚡ {item.discountPercentage}% OFF
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                    <span
+                                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
+                                        isOtherService
+                                          ? "bg-amber-100 text-amber-900"
+                                          : "bg-gray-100 text-gray-600"
+                                      }`}
+                                    >
+                                      {itemSvc}
+                                    </span>
+                                    {itemSvc === "Dry Clean" && item.careLevel === "premium" && (
+                                      <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                                        ✨ Premium
+                                      </span>
+                                    )}
+                                    {item.category && (
+                                      <span className="text-[10px] font-semibold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded-full">
+                                        {item.category}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div
+                                className="flex items-center gap-2 sm:gap-2.5 shrink-0"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <div className="text-right">
+                                  <p className="text-xs sm:text-sm font-black text-gray-950 leading-none">
+                                    ₹{effectivePrice}
+                                  </p>
+                                  {item.isDiscounted && item.originalPrice > effectivePrice && (
+                                    <p className="text-[10px] text-gray-400 line-through leading-none mt-0.5">
+                                      ₹{item.originalPrice}
+                                    </p>
+                                  )}
+                                </div>
+
+                                {suggestionQty === 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleQuickAddItem(item)}
+                                    className="h-7 px-2.5 sm:px-3 rounded-full text-[11px] font-black text-gray-950 shadow-2xs active:scale-95 transition-transform cursor-pointer"
+                                    style={{
+                                      background: "linear-gradient(135deg, #FFD700, #FBBF24)",
+                                    }}
+                                  >
+                                    + Add
+                                  </button>
+                                ) : (
+                                  <div className="flex items-center rounded-full bg-[#101010] border border-amber-400/40 px-1 h-7">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        decreaseQty({
+                                          ...item,
+                                          pricingId: item._id,
+                                          service: itemSvc,
+                                          careLevel: itemCareLvl,
+                                        })
+                                      }
+                                      className="w-5 h-5 flex items-center justify-center text-white hover:text-amber-300 text-xs font-bold cursor-pointer"
+                                      aria-label="Decrease quantity"
+                                    >
+                                      −
+                                    </button>
+                                    <span className="w-4 text-center text-[11px] font-black text-amber-300">
+                                      {suggestionQty}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        increaseQty({
+                                          ...item,
+                                          pricingId: item._id,
+                                          service: itemSvc,
+                                          careLevel: itemCareLvl,
+                                        })
+                                      }
+                                      className="w-5 h-5 flex items-center justify-center text-amber-400 hover:text-amber-300 text-xs font-bold cursor-pointer"
+                                      aria-label="Increase quantity"
+                                    >
+                                      +
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          setIsSuggestionsOpen(false);
+                          setActiveSuggestionIdx(-1);
+                          requestAnimationFrame(() => {
+                            itemsSectionRef.current?.scrollIntoView({
+                              behavior: "smooth",
+                              block: "start",
+                            });
+                          });
+                        }}
+                        className="w-full px-4 py-2.5 bg-gray-50 hover:bg-amber-50/70 border-t border-gray-100 flex items-center justify-center gap-1.5 text-[11px] font-black text-gray-800 transition-colors cursor-pointer"
+                      >
+                        <span>Show matching items below</span>
+                        <ArrowUpRight size={13} className="text-amber-600" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       </div>
 
       {/* ══════════════════════════════════════════
@@ -1676,7 +2216,7 @@ export default function BookLaundry() {
             </div>
 
             {/* ── ITEM GRID / LIST ─────────────────────────── */}
-            <div>
+            <div ref={itemsSectionRef} className="scroll-mt-40 lg:scroll-mt-24">
               <div className="flex items-center justify-between mb-3 px-1">
                 <div>
                   <div className="flex items-center gap-1.5">
