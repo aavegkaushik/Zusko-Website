@@ -639,7 +639,7 @@ Answer politely, concisely and helpfully in easy-to-understand Hinglish or Engli
           };
         } else {
           return {
-            text: `🧺 **Zusko Laundry & Fabric Care Categories**:\n\n• **Men**: Shirts, T-Shirts, Jeans, Trousers, Suits & Blazers\n• **Women**: Sarees, Kurtis, Dresses, Gowns & Tops\n• **Kids**: Uniforms, Frocks, Jackets & Sweaters\n• **Household**: Bedsheets, Quilts, Blankets, Curtains & Towels\n\nServices offered: Wash & Fold, Wash & Iron, Premium Dry Clean, Steam Ironing.`,
+            text: `🧺 **Zusko Laundry & Fabric Care Categories**:\n\n• **Men**: Shirts, T-Shirts, Jeans, Trousers, Suits & Blazers\n• **Women**: Sarees, Kurtis, Dresses, Gowns & Tops\n• **Kids**: Uniforms, Frocks, Jackets & Sweaters\n• **Household**: Bedsheets, Quilts, Blankets, Curtains & Towels\n\nServices offered: Wash & Fold, Wash & Iron, Premium Dry Clean, Steam Ironing, Regular Iron.`,
             followUpOptions: [
               { label: "📋 Check My Orders", query: "Show all my orders", id: "switch_order" },
               { label: "📞 Call Support", query: "Call customer care support", id: "call_support" },
@@ -679,7 +679,7 @@ Answer politely, concisely and helpfully in easy-to-understand Hinglish or Engli
           };
         } else {
           return {
-            text: `💳 **Zusko Pricing & Billing Policy**:\n\n• **Wash & Fold**: Starting ₹49/piece\n• **Wash & Iron**: Starting ₹69/piece\n• **Dry Clean**: Starting ₹120/piece\n• **Steam Iron**: Starting ₹30/piece\n• **Delivery**: Free pickup & delivery for standard orders.\n• **Payment Modes**: Cash on Delivery (COD), UPI, Cards & NetBanking accepted.`,
+            text: `💳 **Zusko Pricing & Billing Policy**:\n\n• **Wash & Fold**: Starting ₹49/piece\n• **Wash & Iron**: Starting ₹69/piece\n• **Dry Clean**: Starting ₹120/piece\n• **Steam Iron**: Starting ₹30/piece\n• **Regular Iron**: Crisp everyday pressing\n• **Delivery**: Free pickup & delivery for standard orders.\n• **Payment Modes**: Cash on Delivery (COD), UPI, Cards & NetBanking accepted.`,
             followUpOptions: [
               { label: "📞 Call Support", query: "Call customer care support", id: "call_support" },
               { label: "📋 My Orders", query: "Show all my orders", id: "switch_order" },

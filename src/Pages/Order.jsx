@@ -13,6 +13,7 @@ import API from "../config/api";
 import { useAuth } from "../context/AuthContext";
 import { PRE_BOOKING_CONFIG } from "../config/preBookingConfig";
 import mercuryLogo from "../assets/mercury-cleaners-logo.png";
+import { TbIroningFilled } from "react-icons/tb";
 
 // ─── DATA ────────────────────────────────────────────────────────────────────
 
@@ -28,6 +29,7 @@ const services = [
   { name: "Wash & Iron", icon: <Wind size={18} />, desc: "Washed & pressed crisp", time: "36 hrs", color: "#8B5CF6", bg: "#F5F3FF", popular: true },
   { name: "Dry Clean", icon: <Layers size={18} />, desc: "Premium solvent care", time: "48 hrs", color: "#F59E0B", bg: "#FFFBEB" },
   { name: "Steam Iron", icon: <Zap size={18} />, desc: "Quick steam press only", time: "12 hrs", color: "#10B981", bg: "#ECFDF5" },
+  { name: "Regular Iron", icon: <TbIroningFilled size={18} />, desc: "Crisp everyday flat press", time: "12 hrs", color: "#EA580C", bg: "#FFF7ED" },
 ];
 
 const itemEmoji = {

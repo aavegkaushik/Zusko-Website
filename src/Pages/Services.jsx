@@ -63,14 +63,25 @@ const services = [
     tag: "EVERYDAY",
   },
   {
-    title: "Iron Only",
-    shortTitle: "Press & Crisp",
+    title: "Regular Iron",
+    shortTitle: "Everyday Press",
     desc:
-      "Clothes already washed at home? Send them in for dedicated steam press and a crisp, crease-free finish handled with fabric-safe temperature control.",
+      "Crisp, wrinkle-free everyday pressing for home-washed daily wear, office shirts, trousers, and casual outfits at pocket-friendly prices.",
     icon: TbIroningFilled,
     image:
       "https://images.unsplash.com/photo-1582735689369-4fe89db7114c?auto=format&fit=crop&w=1200&q=80",
     number: "04",
+    tag: "AFFORDABLE",
+  },
+  {
+    title: "Iron Only",
+    shortTitle: "Press & Crisp",
+    desc:
+      "Clothes already washed at home? Send them in for dedicated press and a crisp, crease-free finish handled with fabric-safe temperature control.",
+    icon: TbIroningFilled,
+    image:
+      "https://images.unsplash.com/photo-1582735689369-4fe89db7114c?auto=format&fit=crop&w=1200&q=80",
+    number: "05",
     tag: "QUICK PRESS",
   },
   {
@@ -80,7 +91,7 @@ const services = [
       "Professional high-pressure steam ironing that removes tough wrinkles while protecting fabric integrity and keeping your delicate clothes looking fresh.",
     icon: TbIroningSteamFilled,
     image: steamIron,
-    number: "05",
+    number: "06",
     tag: "EXPRESS",
   },
   {
@@ -90,7 +101,7 @@ const services = [
       "On-time doorstep pickup and delivery — convenience built into every order, without disrupting your day.",
     icon: FaTruck,
     image: delivery,
-    number: "06",
+    number: "07",
     tag: "CONVENIENCE",
   },
   {
@@ -101,7 +112,7 @@ const services = [
     icon: FaBuilding,
     image:
       "https://i.pinimg.com/1200x/ff/c4/d0/ffc4d061a4ffc26ff802187c03cbe310.jpg",
-    number: "07",
+    number: "08",
     tag: "BUSINESS",
   },
 ];
@@ -119,7 +130,7 @@ const Services = () => {
     let isMounted = true;
     const fetchPricing = async () => {
       try {
-        const res = await API.get("/customer/pricing");
+        const res = await API.get("/pricing");
         if (isMounted) {
           setPricingList(res.data?.data || []);
           setPromotion(res.data?.promotion || null);
@@ -160,6 +171,7 @@ const Services = () => {
     "Wash & Fold": getServicePricing("Wash & Fold"),
     "Dry Cleaning": getServicePricing("Dry Clean"),
     "Wash & Iron": getServicePricing("Wash & Iron"),
+    "Regular Iron": getServicePricing("Regular Iron"),
     "Iron Only": getServicePricing("Steam Iron"),
     "Steam Ironing": getServicePricing("Steam Iron"),
   };
@@ -513,7 +525,7 @@ const Services = () => {
                 </p>
               </div>
               <div className="p-3.5 rounded-2xl bg-white border border-amber-200 shadow-2xs">
-                <p className="text-xs font-black text-emerald-700">Steam Ironing Only</p>
+                <p className="text-xs font-black text-emerald-700">Steam Ironing & Regular Iron</p>
                 <p className="text-[11px] text-gray-600 mt-1">
                   For already washed clothes needing wrinkle-free press with fabric-safe temperature control.
                 </p>

@@ -102,7 +102,7 @@ const TermsAndConditions = () => {
             8. Garment Fabric Care & Liability Limitations
           </h2>
           <p className="mb-2">
-            <strong>Customer Responsibility for Service Selection:</strong> Customers are solely responsible for reviewing the wash care and fabric instruction labels on all garments prior to placing an order. You must choose the appropriate service category (Wash & Fold, Wash & Iron, Steam Ironing, or Dry Cleaning) that strictly aligns with the garment manufacturer's guidelines.
+            <strong>Customer Responsibility for Service Selection:</strong> Customers are solely responsible for reviewing the wash care and fabric instruction labels on all garments prior to placing an order. You must choose the appropriate service category (Wash & Fold, Wash & Iron, Steam Ironing, Regular Iron, or Dry Cleaning) that strictly aligns with the garment manufacturer's guidelines.
           </p>
           <p className="mb-2">
             <strong>Disclaimer of Damage / Shrinkage:</strong> Zusko shall not be held liable or responsible for any damage, fabric degradation, shrinkage, color bleeding, melting, or texture distortion resulting from a service requested by the customer that contradicts the garment's wash care label (for example, selecting normal water wash or ironing for dry-clean-only, pure silk, zari, or wool garments).

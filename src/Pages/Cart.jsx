@@ -68,6 +68,7 @@ const serviceColors = {
   "Wash & Iron": { bg: "#F5F3FF", color: "#8B5CF6" },
   "Dry Clean": { bg: "#FFFBEB", color: "#F59E0B" },
   "Steam Iron": { bg: "#ECFDF5", color: "#10B981" },
+  "Regular Iron": { bg: "#FFF7ED", color: "#EA580C" },
 };
 
 export default function Cart() {

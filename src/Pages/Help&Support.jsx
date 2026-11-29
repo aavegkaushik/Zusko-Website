@@ -20,7 +20,7 @@ const faqs = [
   {
     question: "What services does Zusko offer?",
     answer:
-      "Zusko provides Wash & Fold, Dry Cleaning, Steam Ironing, and Commercial Laundry services for both individuals and businesses.",
+      "Zusko provides Wash & Fold, Wash & Iron, Dry Cleaning, Steam Ironing, Regular Iron, and Commercial Laundry services for both individuals and businesses.",
   },
   {
     question: "Is there a minimum order amount?",

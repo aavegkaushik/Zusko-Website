@@ -118,6 +118,7 @@ const serviceIcons = {
   "Wash & Iron": TbIroningFilled,
   "Pickup & Delivery": Truck,
   "Steam Ironing": TbIroningSteamFilled,
+  "Regular Iron": TbIroningFilled,
   "Commercial Laundry": FaBuilding,
 };
 
@@ -140,6 +141,9 @@ const serviceDescriptions = {
 
   "Steam Ironing":
     "Professional steam ironing for a fresh, polished finish.",
+
+  "Regular Iron":
+    "Everyday flat pressing for a crisp, neat, budget-friendly finish.",
 
   "Commercial Laundry":
     "Reliable laundry solutions for businesses and bulk requirements.",
