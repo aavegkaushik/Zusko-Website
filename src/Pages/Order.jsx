@@ -3,9 +3,9 @@ import { CartContext } from "../context/CartContext";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Search, X, Sparkles,
-  ChevronRight, Clock, Zap, Wind, Droplets, Layers,
+  ChevronLeft, ChevronRight, Clock, Zap, Wind, Droplets, Layers,
   Check, ArrowUp, AlertTriangle, Trash2, Plus, Minus,
-  ShoppingBag, ChevronUp, ChevronDown
+  ShoppingBag, ChevronUp, ChevronDown, RefreshCw, Play, Pause
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
@@ -33,19 +33,222 @@ const services = [
 ];
 
 const itemEmoji = {
-  "Shirt": "👔", "T-Shirt": "👕", "Jeans": "👖", "Trousers": "👖",
-  "Shorts": "🩳", "Kurta": "👘", "Blazer": "🧥", "Suit (2 Piece)": "🤵",
-  "Suit (3 Piece)": "🤵", "Jacket": "🧥", "Sweater": "🧶", "Hoodie": "🧥",
-  "Innerwear": "🩲", "Kurti": "👘", "Leggings": "🩱", "Saree (Normal)": "🥻",
-  "Saree (Heavy)": "🥻", "Blouse": "👗", "Top": "👗", "Dress": "👗",
-  "Gown": "👗", "Dupatta": "🧣", "Skirt": "🩴", "Kids Shirt": "👔",
-  "Kids T-Shirt": "👕", "Kids Jeans": "👖", "Kids Shorts": "🩳",
-  "School Uniform": "🎒", "Kids Jacket": "🧥", "Kids Sweater": "🧶",
-  "Frock": "👗", "Bedsheet (Single)": "🛏️", "Bedsheet (Double)": "🛏️",
-  "Blanket": "🛌", "Quilt/Rajai": "🛌", "Pillow Cover": "🛏️",
-  "Curtains (Light)": "🪟", "Curtains (Heavy)": "🪟", "Sofa Cover": "🛋️",
-  "Towel": "🧴", "Carpet (Small)": "🪄", "Carpet (Large)": "🪄",
+  "Shirt": "👔",
+  "T-Shirt": "👕",
+  "T Shirt": "👕",
+  "Polo T-Shirt": "👕",
+  "Jeans": "👖",
+  "Trousers": "👖",
+  "Trouser": "👖",
+  "Formal Pant": "👖",
+  "Track Pant": "🩳",
+  "Lower": "👖",
+  "Pajama": "👖",
+  "Dhoti": "👘",
+  "Shorts": "🩳",
+  "Kurta": "👘",
+  "Kurta Pajama": "👘",
+  "Blazer": "🧥",
+  "Coat": "🧥",
+  "Waistcoat": "🦺",
+  "Nehru Jacket": "🦺",
+  "Tie": "👔",
+  "Suit (2 Piece)": "🤵",
+  "Suit (3 Piece)": "🤵",
+  "Jacket": "🧥",
+  "Sweater": "🧶",
+  "Hoodie": "🧥",
+  "Innerwear": "🩲",
+  "Socks": "🧦",
+  "Kurti": "👘",
+  "Leggings": "🩱",
+  "Palazzo": "👖",
+  "Salwar": "👘",
+  "Petticoat": "👗",
+  "Saree (Normal)": "🥻",
+  "Saree (Heavy)": "🥻",
+  "Blouse": "👗",
+  "Top": "👗",
+  "Dress": "👗",
+  "Gown": "👗",
+  "Dupatta": "🧣",
+  "Scarf": "🧣",
+  "Shawl": "🧣",
+  "Skirt": "👗",
+  "Kids Shirt": "👔",
+  "Kids T-Shirt": "👕",
+  "Kids Jeans": "👖",
+  "Kids Shorts": "🩳",
+  "School Uniform": "🎒",
+  "Kids Jacket": "🧥",
+  "Kids Sweater": "🧶",
+  "Frock": "👗",
+  "Bedsheet (Single)": "🛏️",
+  "Bedsheet (Double)": "🛏️",
+  "Blanket": "🛌",
+  "Quilt/Rajai": "🛌",
+  "Pillow Cover": "🛏️",
+  "Curtains (Light)": "🪟",
+  "Curtains (Heavy)": "🪟",
+  "Sofa Cover": "🛋️",
+  "Towel": "🧴",
+  "Hand Towel": "🧴",
+  "Kitchen Towel": "🧴",
+  "Carpet (Small)": "🪄",
+  "Carpet (Large)": "🪄",
 };
+
+const getItemEmoji = (name = "", variant = "") => {
+  const fullName = variant ? `${name} (${variant})` : name;
+  if (itemEmoji[fullName]) return itemEmoji[fullName];
+  if (itemEmoji[name]) return itemEmoji[name];
+  const lower = fullName.toLowerCase();
+  if (lower.includes("saree")) return "🥻";
+  if (lower.includes("shirt")) return lower.includes("t-") || lower.includes("t ") ? "👕" : "👔";
+  if (lower.includes("pant") || lower.includes("jean") || lower.includes("trouser")) return "👖";
+  if (lower.includes("suit") || lower.includes("blazer")) return "🤵";
+  if (lower.includes("jacket") || lower.includes("coat") || lower.includes("hoodie")) return "🧥";
+  if (lower.includes("towel")) return "🧴";
+  if (lower.includes("bedsheet") || lower.includes("pillow")) return "🛏️";
+  if (lower.includes("curtain")) return "🪟";
+  if (lower.includes("carpet")) return "🪄";
+  return "🧺";
+};
+
+// ─── HORIZONTAL CAROUSEL HELPERS ─────────────────────────────────────────────
+
+const centerCardHorizontally = (containerEl, cardEl) => {
+  if (!containerEl || !cardEl) return;
+  const containerRect = containerEl.getBoundingClientRect();
+  const cardRect = cardEl.getBoundingClientRect();
+  const cardCenter =
+    containerEl.scrollLeft +
+    (cardRect.left - containerRect.left) +
+    cardRect.width / 2;
+  const targetLeft = Math.max(0, cardCenter - containerEl.clientWidth / 2);
+  containerEl.scrollTo({ left: targetLeft, behavior: "smooth" });
+};
+
+// Drives optional right-to-left horizontal auto-scroll + arrow stepping on mobile carousels
+function useAutoScrollStrip(containerRef, isAutoScrolling, setIsAutoScrolling) {
+  const pauseUntilRef = useRef(0);
+
+  useEffect(() => {
+    if (!isAutoScrolling) return;
+    const el = containerRef.current;
+    if (!el) return;
+
+    let rafId = null;
+    let lastTime = performance.now();
+    let carry = 0;
+    let resetHoldUntil = 0;
+
+    const tick = (now) => {
+      const dt = Math.min(now - lastTime, 64);
+      lastTime = now;
+
+      const maxScroll = el.scrollWidth - el.clientWidth;
+      if (maxScroll <= 4) {
+        setIsAutoScrolling(false);
+        return;
+      }
+
+      if (now >= pauseUntilRef.current && now >= resetHoldUntil) {
+        if (el.scrollLeft >= maxScroll - 2) {
+          el.scrollTo({ left: 0, behavior: "smooth" });
+          resetHoldUntil = now + 950;
+          carry = 0;
+        } else {
+          carry += (dt / 1000) * 52;
+          if (carry >= 1) {
+            const step = Math.floor(carry);
+            carry -= step;
+            el.scrollLeft += step;
+          }
+        }
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [containerRef, isAutoScrolling, setIsAutoScrolling]);
+
+  const scrollByStep = (direction) => {
+    setIsAutoScrolling(false);
+    const el = containerRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    if (maxScroll <= 4) return;
+    const step = Math.max(150, Math.round(el.clientWidth * 0.55));
+    if (direction > 0 && el.scrollLeft >= maxScroll - 4) {
+      el.scrollTo({ left: 0, behavior: "smooth" });
+    } else if (direction < 0 && el.scrollLeft <= 4) {
+      el.scrollTo({ left: maxScroll, behavior: "smooth" });
+    } else {
+      el.scrollBy({ left: direction * step, behavior: "smooth" });
+    }
+  };
+
+  return { pauseUntilRef, scrollByStep };
+}
+
+function CarouselControls({
+  isAutoScrolling,
+  onToggleAuto,
+  onPrev,
+  onNext,
+  ariaLabelPrefix,
+}) {
+  return (
+    <div className="flex items-center gap-1 shrink-0">
+      <button
+        type="button"
+        onClick={onToggleAuto}
+        aria-pressed={isAutoScrolling}
+        aria-label={`${isAutoScrolling ? "Pause" : "Start"} ${ariaLabelPrefix} auto scroll`}
+        className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-black border transition-all active:scale-95 cursor-pointer ${
+          isAutoScrolling
+            ? "bg-[#101010] text-[#FFD700] border-[#FFD700]/60 shadow-xs"
+            : "bg-white text-gray-700 border-gray-200 hover:border-gray-300 shadow-2xs"
+        }`}
+      >
+        {isAutoScrolling ? (
+          <>
+            <Pause size={10} className="fill-current" />
+            <span>Auto</span>
+          </>
+        ) : (
+          <>
+            <Play size={10} className="fill-current" />
+            <span>Auto</span>
+          </>
+        )}
+      </button>
+
+      <button
+        type="button"
+        onClick={onPrev}
+        aria-label={`Scroll ${ariaLabelPrefix} left`}
+        className="w-6 h-6 rounded-full bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 flex items-center justify-center shadow-2xs active:scale-90 transition-transform cursor-pointer"
+      >
+        <ChevronLeft size={13} strokeWidth={2.5} />
+      </button>
+
+      <button
+        type="button"
+        onClick={onNext}
+        aria-label={`Scroll ${ariaLabelPrefix} right`}
+        className="w-6 h-6 rounded-full bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 flex items-center justify-center shadow-2xs active:scale-90 transition-transform cursor-pointer"
+      >
+        <ChevronRight size={13} strokeWidth={2.5} />
+      </button>
+    </div>
+  );
+}
 
 // ─── SKELETON ─────────────────────────────────────────────────────────────────
 
@@ -88,17 +291,43 @@ export default function BookLaundry() {
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const [showMobileClearConfirm, setShowMobileClearConfirm] = useState(false);
+  const [pricingReloadKey, setPricingReloadKey] = useState(0);
+  const [showMobileCareDetails, setShowMobileCareDetails] = useState(false);
+  const [autoScrollServices, setAutoScrollServices] = useState(false);
+  const [autoScrollCategories, setAutoScrollCategories] = useState(false);
 
-  // Mobile service carousel ref
+  const serviceSectionRef = useRef(null);
   const serviceScrollRef = useRef(null);
+  const categoryScrollRef = useRef(null);
+  const serviceCardRefs = useRef({});
+  const categoryCardRefs = useRef({});
 
-  const scrollServices = () => {
-    if (!serviceScrollRef.current) return;
-    serviceScrollRef.current.scrollBy({
-      left: 160,
-      behavior: "smooth",
-    });
-  };
+  const {
+    pauseUntilRef: servicePauseUntilRef,
+    scrollByStep: scrollServicesBy,
+  } = useAutoScrollStrip(serviceScrollRef, autoScrollServices, setAutoScrollServices);
+
+  const {
+    pauseUntilRef: categoryPauseUntilRef,
+    scrollByStep: scrollCategoriesBy,
+  } = useAutoScrollStrip(categoryScrollRef, autoScrollCategories, setAutoScrollCategories);
+
+  // Smoothly auto-center selected service/category card on mobile carousel when active tab changes
+  useEffect(() => {
+    const container = serviceScrollRef.current;
+    const card = serviceCardRefs.current[selectedService];
+    if (container && card) {
+      centerCardHorizontally(container, card);
+    }
+  }, [selectedService]);
+
+  useEffect(() => {
+    const container = categoryScrollRef.current;
+    const card = categoryCardRefs.current[selectedCategory];
+    if (container && card) {
+      centerCardHorizontally(container, card);
+    }
+  }, [selectedCategory]);
 
   useEffect(() => {
     let ticking = false;
@@ -158,29 +387,100 @@ export default function BookLaundry() {
     );
   };
 
+  const isSearchActive = search.trim().length > 0;
+  const searchQuery = search.trim().toLowerCase();
+
+  // Helper: check if an item matches active care level for its service
+  const matchesServiceCare = (item, svcName, careLvl) =>
+    svcName === "Dry Clean"
+      ? (item.careLevel || "regular") === careLvl
+      : (item.careLevel || "regular") === "regular";
+
+  // Total catalog items per service
+  const serviceCatalogCounts = services.reduce((acc, svc) => {
+    acc[svc.name] = pricing.filter(
+      (item) =>
+        item.service === svc.name &&
+        matchesServiceCare(item, svc.name, selectedCareLevel)
+    ).length;
+    return acc;
+  }, {});
+
+  // Total bag quantity per service
+  const serviceCartCounts = services.reduce((acc, svc) => {
+    acc[svc.name] = cart
+      .filter((i) => i.service === svc.name)
+      .reduce((sum, i) => sum + Number(i.qty || 0), 0);
+    return acc;
+  }, {});
+
+  // Category item counts within the selected service
   const categoryCounts = Object.keys(categoryMeta).reduce((acc, category) => {
     const uniqueItems = new Set(
       pricing
-        .filter((item) => item.category === category)
+        .filter(
+          (item) =>
+            item.service === selectedService &&
+            item.category === category &&
+            matchesServiceCare(item, selectedService, selectedCareLevel)
+        )
         .map((item) => `${item.name}::${item.variant || ""}`)
     );
     acc[category] = uniqueItems.size;
     return acc;
   }, {});
 
+  // Total bag quantity per category within the selected service
+  const categoryCartCounts = Object.keys(categoryMeta).reduce((acc, category) => {
+    acc[category] = cart
+      .filter((i) => i.service === selectedService && i.category === category)
+      .reduce((sum, i) => sum + Number(i.qty || 0), 0);
+    return acc;
+  }, {});
+
+  // Smooth service selector: switches to first non-empty category if current category has 0 items
+  const handleSelectService = (svcName) => {
+    const nextCare = svcName === "Dry Clean" ? selectedCareLevel : "regular";
+    setSelectedService(svcName);
+    if (svcName !== "Dry Clean") {
+      setSelectedCareLevel("regular");
+    }
+
+    if (!isSearchActive && pricing.length > 0) {
+      const hasCurrentCat = pricing.some(
+        (item) =>
+          item.service === svcName &&
+          item.category === selectedCategory &&
+          matchesServiceCare(item, svcName, nextCare)
+      );
+      if (!hasCurrentCat) {
+        const firstPopulated = Object.keys(categoryMeta).find((cat) =>
+          pricing.some(
+            (item) =>
+              item.service === svcName &&
+              item.category === cat &&
+              matchesServiceCare(item, svcName, nextCare)
+          )
+        );
+        if (firstPopulated) {
+          setSelectedCategory(firstPopulated);
+        }
+      }
+    }
+  };
+
+  // When searching, search across ALL categories in selectedService; otherwise filter by selectedCategory
   const currentItems = pricing
     .filter((item) => item.service === selectedService)
-    .filter((item) => item.category === selectedCategory)
-    .filter((item) =>
-      selectedService === "Dry Clean"
-        ? (item.careLevel || "regular") === selectedCareLevel
-        : (item.careLevel || "regular") === "regular"
-    )
+    .filter((item) => (isSearchActive ? true : item.category === selectedCategory))
+    .filter((item) => matchesServiceCare(item, selectedService, selectedCareLevel))
     .filter((item) => {
-      if (!search.trim()) return true;
-      const searchText = [item.name, item.variant, item.description]
-        .filter(Boolean).join(" ").toLowerCase();
-      return searchText.includes(search.toLowerCase());
+      if (!isSearchActive) return true;
+      const searchText = [item.name, item.variant, item.description, item.category]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return searchText.includes(searchQuery);
     })
     .sort(
       (a, b) =>
@@ -188,6 +488,39 @@ export default function BookLaundry() {
         String(a.name).localeCompare(String(b.name)) ||
         String(a.variant || "").localeCompare(String(b.variant || ""))
     );
+
+  // Helpful cross-service matches when search finds 0 items in active service
+  const otherServiceSearchMatches =
+    isSearchActive && currentItems.length === 0
+      ? services
+          .filter((svc) => svc.name !== selectedService)
+          .map((svc) => {
+            const count = pricing.filter((item) => {
+              if (item.service !== svc.name) return false;
+              const searchText = [item.name, item.variant, item.description, item.category]
+                .filter(Boolean)
+                .join(" ")
+                .toLowerCase();
+              return searchText.includes(searchQuery);
+            }).length;
+            return { name: svc.name, count };
+          })
+          .filter((entry) => entry.count > 0)
+      : [];
+
+  // Helpful other categories when selected category has 0 items
+  const otherCategoriesInService =
+    !isSearchActive && currentItems.length === 0
+      ? Object.keys(categoryMeta)
+          .filter((cat) => cat !== selectedCategory && (categoryCounts[cat] || 0) > 0)
+          .map((cat) => ({ name: cat, count: categoryCounts[cat] }))
+      : [];
+
+  // Helpful other services when entire selected service currently has 0 items
+  const availableOtherServices =
+    !isSearchActive && (serviceCatalogCounts[selectedService] || 0) === 0
+      ? services.filter((svc) => (serviceCatalogCounts[svc.name] || 0) > 0)
+      : [];
 
   const cartTotal = cart.reduce((sum, i) => sum + i.price * i.qty, 0);
   const cartCount = cart.reduce((sum, i) => sum + i.qty, 0);
@@ -237,7 +570,7 @@ export default function BookLaundry() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [pricingReloadKey]);
 
   // Active order
   useEffect(() => {
@@ -299,7 +632,7 @@ export default function BookLaundry() {
 
   return (
     <div
-      className="min-h-screen bg-[#F8F9FB]"
+      className="min-h-screen bg-[#F8F9FB] overflow-x-clip"
       style={{
         paddingBottom: cartCount > 0 ? "calc(88px + env(safe-area-inset-bottom, 16px))" : "48px",
       }}
@@ -548,11 +881,16 @@ export default function BookLaundry() {
 
           {!search && (
             <div
-              className="absolute top-1/2 -translate-y-1/2 pointer-events-none text-xs sm:text-sm flex items-center gap-0.5 text-gray-400 font-medium"
+              className="absolute inset-y-0 right-4 flex items-center justify-between pointer-events-none gap-2"
               style={{ left: "46px" }}
             >
-              <span>{placeholderText}</span>
-              <span style={{ opacity: showCursor ? 1 : 0, transition: "opacity 0.1s" }}>|</span>
+              <div className="text-xs sm:text-sm flex items-center gap-0.5 text-gray-400 font-medium truncate">
+                <span>{placeholderText}</span>
+                <span style={{ opacity: showCursor ? 1 : 0, transition: "opacity 0.1s" }}>|</span>
+              </div>
+              <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 shrink-0">
+                in {selectedService}
+              </span>
             </div>
           )}
 
@@ -631,60 +969,33 @@ export default function BookLaundry() {
               )}
             </AnimatePresence>
 
-            {/* Categories — sidebar list */}
+            {/* 1. Services — sidebar list FIRST for intuitive flow */}
             <div className="mb-5">
-              <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3 px-1">Category</p>
-              <div className="space-y-1.5">
-                {Object.entries(categoryMeta).map(([cat, data]) => {
-                  const isSelected = selectedCategory === cat;
-                  return (
-                    <motion.button
-                      key={cat}
-                      whileTap={{ scale: 0.97 }}
-                      onClick={() => { setSelectedCategory(cat); setSearch(""); }}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all duration-150"
-                      style={{
-                        background: isSelected ? "linear-gradient(135deg,#FFD700,#FFA500)" : "white",
-                        border: isSelected ? "none" : "1px solid #F0F0F0",
-                        boxShadow: isSelected ? "0 4px 16px rgba(255,165,0,0.28)" : "0 1px 4px rgba(0,0,0,0.04)",
-                      }}
-                    >
-                      <span className="text-xl leading-none">{data.emoji}</span>
-                      <div className="flex-1 min-w-0">
-                        <p className={`font-bold text-sm leading-none ${isSelected ? "text-gray-900" : "text-gray-800"}`}>{cat}</p>
-                        <p className={`text-[11px] mt-0.5 ${isSelected ? "text-gray-700" : "text-gray-400"}`}>{categoryCounts[cat] || 0} items</p>
-                      </div>
-                      {isSelected && (
-                        <div className="w-5 h-5 rounded-full bg-gray-900 flex items-center justify-center flex-shrink-0">
-                          <Check size={12} className="text-white" strokeWidth={2.5} />
-                        </div>
-                      )}
-                    </motion.button>
-                  );
-                })}
+              <div className="flex items-center justify-between mb-3 px-1">
+                <p className="text-xs font-extrabold text-gray-500 uppercase tracking-widest flex items-center gap-1.5">
+                  <span className="w-4 h-4 rounded-full bg-gray-900 text-[#FFD700] text-[10px] font-black inline-flex items-center justify-center">
+                    1
+                  </span>
+                  Service
+                </p>
+                <span className="text-[10px] font-bold text-gray-400">
+                  {services.find((s) => s.name === selectedService)?.time || ""}
+                </span>
               </div>
-            </div>
-
-            {/* Services — sidebar list */}
-            <div>
-              <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3 px-1">Service</p>
               <div className="space-y-1.5">
                 {services.map((service) => {
                   const isSelected = selectedService === service.name;
+                  const inBagQty = serviceCartCounts[service.name] || 0;
+                  const catalogQty = serviceCatalogCounts[service.name] || 0;
                   return (
                     <motion.button
                       key={service.name}
                       whileTap={{ scale: 0.97 }}
-                      onClick={() => {
-                        setSelectedService(service.name);
-                        if (service.name !== "Dry Clean") {
-                          setSelectedCareLevel("regular");
-                        }
-                      }}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all duration-150 relative"
+                      onClick={() => handleSelectService(service.name)}
+                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all duration-150 relative cursor-pointer"
                       style={{
                         background: isSelected ? "#101010" : "white",
-                        border: isSelected ? "none" : "1px solid #F0F0F0",
+                        border: isSelected ? "1px solid #101010" : "1px solid #F0F0F0",
                         boxShadow: isSelected ? "0 4px 16px rgba(0,0,0,0.18)" : "0 1px 4px rgba(0,0,0,0.04)",
                       }}
                     >
@@ -695,29 +1006,41 @@ export default function BookLaundry() {
                         {service.icon}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className={`font-bold text-sm leading-none ${isSelected ? "text-white" : "text-gray-800"}`}>{service.name}</p>
-                        <p className={`text-[11px] mt-0.5 truncate ${isSelected ? "text-gray-400" : "text-gray-400"}`}>{service.desc}</p>
+                        <div className="flex items-center gap-1.5">
+                          <p className={`font-bold text-sm leading-none truncate ${isSelected ? "text-white" : "text-gray-800"}`}>{service.name}</p>
+                        </div>
+                        <p className={`text-[11px] mt-1 truncate ${isSelected ? "text-gray-400" : "text-gray-400"}`}>
+                          {service.desc}
+                          {!pricingLoading && catalogQty === 0 ? " · Soon" : ""}
+                        </p>
                       </div>
-                      {service.popular && (
-                        <span
-                          className="text-[9px] font-bold px-1.5 py-0.5 rounded-full flex-shrink-0"
-                          style={{ background: isSelected ? "rgba(255,215,0,0.2)" : "#FFF7E6", color: isSelected ? "#FFD700" : "#D97706" }}
-                        >
-                          HOT
-                        </span>
-                      )}
+                      <div className="flex items-center gap-1 flex-shrink-0">
+                        {inBagQty > 0 && (
+                          <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-[#FFD700] text-black">
+                            {inBagQty}
+                          </span>
+                        )}
+                        {service.popular && inBagQty === 0 && (
+                          <span
+                            className="text-[9px] font-bold px-1.5 py-0.5 rounded-full"
+                            style={{ background: isSelected ? "rgba(255,215,0,0.2)" : "#FFF7E6", color: isSelected ? "#FFD700" : "#D97706" }}
+                          >
+                            HOT
+                          </span>
+                        )}
+                      </div>
                     </motion.button>
                   );
                 })}
               </div>
             </div>
 
-            {/* Dry Clean Care Level (sidebar) */}
+            {/* Dry Clean Care Level (placed right under Service in sidebar) */}
             {selectedService === "Dry Clean" && (
               <motion.div
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="mt-4 rounded-2xl border border-yellow-200 bg-gradient-to-br from-yellow-50 to-white p-3"
+                className="mb-5 rounded-2xl border border-yellow-200 bg-gradient-to-br from-yellow-50 to-white p-3"
               >
                 <div className="flex items-center gap-2 mb-3 px-1">
                   <div className="w-7 h-7 rounded-lg bg-yellow-400 flex items-center justify-center">
@@ -733,7 +1056,7 @@ export default function BookLaundry() {
                   <button
                     type="button"
                     onClick={() => setSelectedCareLevel("regular")}
-                    className={`rounded-xl border p-2.5 text-left transition-all ${
+                    className={`rounded-xl border p-2.5 text-left transition-all cursor-pointer ${
                       selectedCareLevel === "regular"
                         ? "border-gray-900 bg-gray-900 text-white shadow-md"
                         : "border-gray-200 bg-white text-gray-800 hover:border-gray-400"
@@ -749,7 +1072,7 @@ export default function BookLaundry() {
                   <button
                     type="button"
                     onClick={() => setSelectedCareLevel("premium")}
-                    className={`relative rounded-xl border p-2.5 text-left transition-all ${
+                    className={`relative rounded-xl border p-2.5 text-left transition-all cursor-pointer ${
                       selectedCareLevel === "premium"
                         ? "border-yellow-400 bg-yellow-400 text-black shadow-md font-semibold"
                         : "border-yellow-200 bg-white text-gray-800 hover:border-yellow-400"
@@ -803,6 +1126,62 @@ export default function BookLaundry() {
                 </div>
               </motion.div>
             )}
+
+            {/* 2. Categories — sidebar list SECOND */}
+            <div className="mb-5">
+              <div className="flex items-center justify-between mb-3 px-1">
+                <p className="text-xs font-extrabold text-gray-500 uppercase tracking-widest flex items-center gap-1.5">
+                  <span className="w-4 h-4 rounded-full bg-amber-400 text-black text-[10px] font-black inline-flex items-center justify-center">
+                    2
+                  </span>
+                  Category
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                {Object.entries(categoryMeta).map(([cat, data]) => {
+                  const isSelected = selectedCategory === cat && !isSearchActive;
+                  const catItemCount = categoryCounts[cat] || 0;
+                  const inBagQty = categoryCartCounts[cat] || 0;
+                  return (
+                    <motion.button
+                      key={cat}
+                      whileTap={{ scale: 0.97 }}
+                      onClick={() => { setSelectedCategory(cat); setSearch(""); }}
+                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all duration-150 cursor-pointer"
+                      style={{
+                        background: isSelected ? "linear-gradient(135deg,#FFD700,#FFA500)" : "white",
+                        border: isSelected ? "none" : "1px solid #F0F0F0",
+                        boxShadow: isSelected ? "0 4px 16px rgba(255,165,0,0.28)" : "0 1px 4px rgba(0,0,0,0.04)",
+                      }}
+                    >
+                      <span className="text-xl leading-none">{data.emoji}</span>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <p className={`font-bold text-sm leading-none ${isSelected ? "text-gray-900" : "text-gray-800"}`}>{cat}</p>
+                          {inBagQty > 0 && (
+                            <span
+                              className={`text-[9px] font-black px-1.5 py-0.5 rounded-full ${
+                                isSelected ? "bg-black text-[#FFD700]" : "bg-amber-100 text-amber-900"
+                              }`}
+                            >
+                              {inBagQty}
+                            </span>
+                          )}
+                        </div>
+                        <p className={`text-[11px] mt-0.5 ${isSelected ? "text-gray-800 font-semibold" : "text-gray-400"}`}>
+                          {catItemCount} {catItemCount === 1 ? "item" : "items"}
+                        </p>
+                      </div>
+                      {isSelected && (
+                        <div className="w-5 h-5 rounded-full bg-gray-900 flex items-center justify-center flex-shrink-0">
+                          <Check size={12} className="text-white" strokeWidth={2.5} />
+                        </div>
+                      )}
+                    </motion.button>
+                  );
+                })}
+              </div>
+            </div>
 
             {/* Fabric Care & Liability Advisory Card */}
             <div className="mt-4 p-3.5 rounded-2xl bg-gradient-to-br from-amber-500/10 via-amber-50 to-orange-50 border border-amber-300 shadow-2xs">
@@ -887,149 +1266,163 @@ export default function BookLaundry() {
               )}
             </AnimatePresence>
 
-            {/* Mobile: 4-Column Category Grid — Space-saving & ergonomic */}
-            <div className="lg:hidden mb-4">
-              <div className="flex items-center justify-between mb-2 px-1">
-                <h2 className="text-[11px] font-black text-gray-400 uppercase tracking-widest">
-                  Categories
-                </h2>
-                <span className="text-[11px] font-bold text-gray-400">
-                  {categoryCounts[selectedCategory] || 0} items
-                </span>
-              </div>
-              <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
-                {Object.entries(categoryMeta).map(([cat, data], i) => {
-                  const isSelected = selectedCategory === cat;
-                  return (
-                    <motion.button
-                      key={cat}
-                      whileTap={{ scale: 0.94 }}
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: i * 0.04 }}
-                      onClick={() => {
-                        setSelectedCategory(cat);
-                        setSearch("");
-                      }}
-                      className={`relative p-2 sm:p-2.5 rounded-2xl text-center transition-all flex flex-col items-center justify-center ${
-                        isSelected
-                          ? "shadow-[0_4px_16px_rgba(255,165,0,0.32)] border-transparent"
-                          : "bg-white border-gray-100 hover:border-gray-200 shadow-[0_2px_6px_rgba(0,0,0,0.04)]"
-                      } border`}
-                      style={{
-                        background: isSelected
-                          ? "linear-gradient(135deg, #FFD700 0%, #FFA500 100%)"
-                          : "white",
-                      }}
-                    >
-                      <span className="text-2xl sm:text-3xl block leading-none mb-1">
-                        {data.emoji}
-                      </span>
-                      <span
-                        className={`font-black text-[12px] sm:text-xs leading-tight truncate w-full ${
-                          isSelected ? "text-gray-950 font-extrabold" : "text-gray-700"
-                        }`}
-                      >
-                        {cat}
-                      </span>
-                      <span
-                        className={`text-[9px] font-bold mt-0.5 ${
-                          isSelected ? "text-gray-900/80" : "text-gray-400"
-                        }`}
-                      >
-                        {categoryCounts[cat] || 0}
-                      </span>
-                      {isSelected && (
-                        <div className="w-1.5 h-1.5 rounded-full bg-gray-950 mt-1" />
-                      )}
-                    </motion.button>
-                  );
-                })}
-              </div>
-            </div>
+            {/* Mobile & Tablet: Step 1 · Horizontal Right-to-Left Services Carousel with Auto-Scroll */}
+            <div ref={serviceSectionRef} className="lg:hidden mb-3.5 scroll-mt-20">
+              <div className="flex items-center justify-between gap-2 mb-2 px-1">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-gray-900 text-[#FFD700] text-[9px] font-black shrink-0">
+                    1
+                  </span>
+                  <h2 className="text-[11px] font-black text-gray-500 uppercase tracking-widest truncate">
+                    Choose Service
+                  </h2>
+                  <span className="hidden sm:inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/70 truncate max-w-[115px]">
+                    {selectedService}
+                  </span>
+                </div>
 
-            {/* Mobile: Services Snap Carousel */}
-            <div className="lg:hidden mb-4">
-              <div className="flex items-center justify-between mb-2 px-1">
-                <h2 className="text-[11px] font-black text-gray-400 uppercase tracking-widest">
-                  Service Type
-                </h2>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/60">
-                  {selectedService}
-                </span>
+                <CarouselControls
+                  isAutoScrolling={autoScrollServices}
+                  onToggleAuto={() => setAutoScrollServices((v) => !v)}
+                  onPrev={() => scrollServicesBy(-1)}
+                  onNext={() => scrollServicesBy(1)}
+                  ariaLabelPrefix="services"
+                />
               </div>
 
-              <div className="relative -mx-3.5 sm:-mx-6 px-3.5 sm:px-6">
+              <div className="relative -mx-3.5 sm:-mx-6">
+                <div className="pointer-events-none absolute inset-y-0 left-0 w-3.5 bg-gradient-to-r from-[#F8F9FB] to-transparent z-10" />
+                <div className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-[#F8F9FB] to-transparent z-10" />
+
                 <div
                   ref={serviceScrollRef}
-                  className="flex gap-2.5 overflow-x-auto pb-2 pt-0.5 snap-x snap-mandatory"
+                  onTouchStart={() => {
+                    servicePauseUntilRef.current = Infinity;
+                  }}
+                  onTouchEnd={() => {
+                    servicePauseUntilRef.current = performance.now() + 900;
+                  }}
+                  onTouchCancel={() => {
+                    servicePauseUntilRef.current = performance.now() + 900;
+                  }}
+                  className={`flex flex-nowrap gap-2.5 overflow-x-auto px-3.5 sm:px-6 py-1 [&::-webkit-scrollbar]:hidden ${
+                    autoScrollServices ? "snap-none" : "snap-x snap-mandatory"
+                  }`}
                   style={{
                     scrollbarWidth: "none",
+                    msOverflowStyle: "none",
                     WebkitOverflowScrolling: "touch",
                   }}
                 >
                   {services.map((service, i) => {
                     const isSelected = selectedService === service.name;
+                    const catalogCount = serviceCatalogCounts[service.name] || 0;
+                    const inBag = serviceCartCounts[service.name] || 0;
+
                     return (
                       <motion.button
                         key={service.name}
-                        whileTap={{ scale: 0.94 }}
-                        initial={{ opacity: 0, x: 12 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: i * 0.05 }}
-                        onClick={() => {
-                          setSelectedService(service.name);
-                          if (service.name !== "Dry Clean") {
-                            setSelectedCareLevel("regular");
-                          }
+                        ref={(el) => {
+                          serviceCardRefs.current[service.name] = el;
                         }}
-                        className={`snap-start relative flex-shrink-0 p-3 rounded-2xl text-left transition-all ${
+                        type="button"
+                        whileTap={{ scale: 0.95 }}
+                        initial={{ opacity: 0, x: 36 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{
+                          delay: i * 0.05,
+                          type: "spring",
+                          stiffness: 260,
+                          damping: 24,
+                        }}
+                        onClick={() => {
+                          setAutoScrollServices(false);
+                          handleSelectService(service.name);
+                          centerCardHorizontally(
+                            serviceScrollRef.current,
+                            serviceCardRefs.current[service.name]
+                          );
+                        }}
+                        className={`snap-start w-[154px] sm:w-[172px] md:w-[215px] flex-shrink-0 relative rounded-2xl p-3 text-left transition-colors border flex flex-col justify-between cursor-pointer ${
                           isSelected
-                            ? "bg-[#101010] text-white shadow-[0_6px_20px_rgba(0,0,0,0.22)] border-amber-400/40"
-                            : "bg-white text-gray-800 border-gray-100 shadow-[0_2px_8px_rgba(0,0,0,0.04)]"
-                        } border`}
-                        style={{ width: "138px" }}
+                            ? "bg-[#101010] text-white shadow-[0_6px_20px_rgba(0,0,0,0.2)] border-amber-400/50"
+                            : catalogCount === 0 && !pricingLoading
+                            ? "bg-white/85 text-gray-600 border-gray-100 hover:border-gray-200"
+                            : "bg-white text-gray-800 border-gray-100 hover:border-gray-200 shadow-[0_2px_8px_rgba(0,0,0,0.04)]"
+                        }`}
                       >
-                        {service.popular && (
-                          <span
-                            className="absolute top-2.5 right-2.5 text-[8px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-wider"
+                        <div className="flex items-start justify-between gap-1.5">
+                          <div
+                            className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0"
                             style={{
-                              background: isSelected ? "rgba(255,215,0,0.22)" : "#FFF7E6",
-                              color: isSelected ? "#FFD700" : "#D97706",
-                              border: isSelected ? "1px solid rgba(255,215,0,0.4)" : "1px solid #FDE68A",
+                              background: isSelected ? "rgba(255,215,0,0.16)" : service.bg,
+                              color: isSelected ? "#FFD700" : service.color,
                             }}
                           >
-                            HOT
-                          </span>
-                        )}
-                        <div
-                          className="w-8 h-8 rounded-xl flex items-center justify-center mb-2"
-                          style={{
-                            background: isSelected ? "rgba(255,215,0,0.15)" : service.bg,
-                            color: isSelected ? "#FFD700" : service.color,
-                          }}
-                        >
-                          {service.icon}
+                            {service.icon}
+                          </div>
+
+                          <div className="flex items-center gap-1 flex-wrap justify-end">
+                            {inBag > 0 && (
+                              <span
+                                className="text-[9px] font-black px-1.5 py-0.5 rounded-full"
+                                style={{ background: "#FFD700", color: "#101010" }}
+                              >
+                                {inBag} in bag
+                              </span>
+                            )}
+                            {service.popular && inBag === 0 && (
+                              <span
+                                className="text-[8px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-wider"
+                                style={{
+                                  background: isSelected ? "rgba(255,215,0,0.22)" : "#FFF7E6",
+                                  color: isSelected ? "#FFD700" : "#D97706",
+                                  border: isSelected
+                                    ? "1px solid rgba(255,215,0,0.4)"
+                                    : "1px solid #FDE68A",
+                                }}
+                              >
+                                Popular
+                              </span>
+                            )}
+                          </div>
                         </div>
-                        <p className="text-[13px] font-black leading-tight truncate">
-                          {service.name}
-                        </p>
-                        <p
-                          className={`text-[10px] mt-0.5 truncate ${
-                            isSelected ? "text-gray-400" : "text-gray-400"
-                          }`}
-                        >
-                          {service.desc}
-                        </p>
-                        <div className="flex items-center gap-1 mt-2">
-                          <Clock size={10} color={isSelected ? "#FFD700" : "#9CA3AF"} />
-                          <span
-                            className={`text-[10px] font-bold ${
-                              isSelected ? "text-amber-400" : "text-gray-500"
-                            }`}
-                          >
-                            {service.time}
-                          </span>
+
+                        <div className="mt-2.5 min-w-0">
+                          <p className="text-[13px] font-black leading-tight truncate">
+                            {service.name}
+                          </p>
+                          <p className="text-[10px] text-gray-400 mt-0.5 truncate">
+                            {service.desc}
+                          </p>
+
+                          <div className="flex items-center justify-between gap-1.5 mt-2">
+                            <span
+                              className={`inline-flex items-center gap-1 text-[9.5px] font-bold ${
+                                isSelected ? "text-amber-400" : "text-gray-500"
+                              }`}
+                            >
+                              <Clock size={9} color={isSelected ? "#FFD700" : "#9CA3AF"} />
+                              {service.time}
+                            </span>
+                            <span
+                              className={`text-[9.5px] font-bold ${
+                                catalogCount === 0 && !pricingLoading
+                                  ? isSelected
+                                    ? "text-amber-300/80"
+                                    : "text-gray-400"
+                                  : isSelected
+                                  ? "text-gray-300"
+                                  : "text-gray-500"
+                              }`}
+                            >
+                              {pricingLoading
+                                ? "..."
+                                : catalogCount > 0
+                                ? `${catalogCount} items`
+                                : "Soon"}
+                            </span>
+                          </div>
                         </div>
                       </motion.button>
                     );
@@ -1038,12 +1431,12 @@ export default function BookLaundry() {
               </div>
             </div>
 
-            {/* Mobile: Dry Clean Care Level */}
+            {/* Mobile: Dry Clean Care Level (kept strictly inside Step 1 flow) */}
             {selectedService === "Dry Clean" && (
               <motion.div
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="mb-4 rounded-2xl border border-amber-200/80 bg-gradient-to-br from-amber-50/50 to-white p-3"
+                className="lg:hidden mb-3.5 rounded-2xl border border-amber-200/80 bg-gradient-to-br from-amber-50/50 to-white p-3"
               >
                 <div className="flex items-center justify-between mb-2 px-0.5">
                   <div className="flex items-center gap-2">
@@ -1110,25 +1503,176 @@ export default function BookLaundry() {
               </motion.div>
             )}
 
-            {/* Mobile: Fabric Care & Liability Warning Banner */}
-            <div className="lg:hidden mb-4 p-3 rounded-2xl bg-amber-500/10 border border-amber-300 flex items-start gap-2.5 shadow-2xs">
-              <div className="w-5 h-5 rounded-md bg-amber-400 text-black flex items-center justify-center shrink-0 mt-0.5">
-                <AlertTriangle size={12} className="text-black font-bold" />
+            {/* Mobile & Tablet: Step 2 · Sticky Horizontal Right-to-Left Category Carousel with Auto-Scroll */}
+            <div className="lg:hidden sticky top-[56px] md:top-[64px] z-30 -mx-3.5 sm:-mx-6 px-3.5 sm:px-6 py-2.5 mb-3.5 bg-[#F8F9FB]/95 backdrop-blur-md border-y border-gray-200/70 shadow-[0_4px_14px_-8px_rgba(0,0,0,0.12)]">
+              <div className="flex items-center justify-between gap-2 mb-2 px-0.5">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-gray-900 text-[#FFD700] text-[9px] font-black shrink-0">
+                    2
+                  </span>
+                  <h2 className="text-[11px] font-black text-gray-500 uppercase tracking-widest shrink-0">
+                    Category
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      serviceSectionRef.current?.scrollIntoView({
+                        behavior: "smooth",
+                        block: "start",
+                      })
+                    }
+                    className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-white text-gray-800 border border-gray-200 shadow-2xs active:scale-95 transition-transform truncate max-w-[125px] cursor-pointer"
+                  >
+                    <span className="truncate">{selectedService}</span>
+                    <span className="text-amber-600 shrink-0">↑</span>
+                  </button>
+                </div>
+
+                <CarouselControls
+                  isAutoScrolling={autoScrollCategories}
+                  onToggleAuto={() => setAutoScrollCategories((v) => !v)}
+                  onPrev={() => scrollCategoriesBy(-1)}
+                  onNext={() => scrollCategoriesBy(1)}
+                  ariaLabelPrefix="categories"
+                />
               </div>
-              <div className="min-w-0">
-                <p className="text-[11px] font-black text-amber-950 uppercase tracking-wide">
-                  Fabric Care & Stain Notice
-                </p>
-                <p className="text-[11px] text-gray-800 font-semibold mt-0.5 leading-snug">
-                  Select services strictly based on your garment's <strong>Fabric Care Label</strong>.
-                </p>
-                <p className="text-[10px] text-gray-600 mt-0.5 leading-relaxed">
-                  Zusko will not be liable for damage, shrinking, or color bleeding resulting from inappropriate service selection.
-                </p>
-                <p className="text-[10px] text-gray-700 mt-1 font-medium leading-relaxed pt-1 border-t border-amber-200/60">
-                  <strong>Stain Disclaimer:</strong> Every effort is made to remove all stains, but 100% stain removal cannot be guaranteed.
-                </p>
+
+              <div className="relative -mx-3.5 sm:-mx-6">
+                <div className="pointer-events-none absolute inset-y-0 left-0 w-3.5 bg-gradient-to-r from-[#F8F9FB] to-transparent z-10" />
+                <div className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-[#F8F9FB] to-transparent z-10" />
+
+                <div
+                  ref={categoryScrollRef}
+                  onTouchStart={() => {
+                    categoryPauseUntilRef.current = Infinity;
+                  }}
+                  onTouchEnd={() => {
+                    categoryPauseUntilRef.current = performance.now() + 900;
+                  }}
+                  onTouchCancel={() => {
+                    categoryPauseUntilRef.current = performance.now() + 900;
+                  }}
+                  className={`flex flex-nowrap gap-2 overflow-x-auto px-3.5 sm:px-6 pt-1 pb-0.5 [&::-webkit-scrollbar]:hidden ${
+                    autoScrollCategories ? "snap-none" : "snap-x snap-mandatory"
+                  }`}
+                  style={{
+                    scrollbarWidth: "none",
+                    msOverflowStyle: "none",
+                    WebkitOverflowScrolling: "touch",
+                  }}
+                >
+                  {Object.entries(categoryMeta).map(([cat, data], i) => {
+                    const isSelected = selectedCategory === cat && !isSearchActive;
+                    const count = categoryCounts[cat] || 0;
+                    const inBag = categoryCartCounts[cat] || 0;
+
+                    return (
+                      <motion.button
+                        key={cat}
+                        ref={(el) => {
+                          categoryCardRefs.current[cat] = el;
+                        }}
+                        type="button"
+                        whileTap={{ scale: 0.94 }}
+                        initial={{ opacity: 0, x: 32 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{
+                          delay: i * 0.05,
+                          type: "spring",
+                          stiffness: 260,
+                          damping: 24,
+                        }}
+                        onClick={() => {
+                          setAutoScrollCategories(false);
+                          setSelectedCategory(cat);
+                          if (search) setSearch("");
+                          centerCardHorizontally(
+                            categoryScrollRef.current,
+                            categoryCardRefs.current[cat]
+                          );
+                        }}
+                        className={`snap-start min-w-[122px] sm:min-w-[175px] md:min-w-[265px] flex-shrink-0 relative px-3 py-2 rounded-2xl transition-colors flex items-center gap-2.5 border cursor-pointer ${
+                          isSelected
+                            ? "shadow-[0_4px_14px_rgba(255,165,0,0.3)] border-transparent"
+                            : count === 0 && !pricingLoading
+                            ? "bg-white/80 border-gray-100 opacity-70"
+                            : "bg-white border-gray-100 hover:border-gray-200 shadow-[0_2px_6px_rgba(0,0,0,0.04)]"
+                        }`}
+                        style={{
+                          background: isSelected
+                            ? "linear-gradient(135deg, #FFD700 0%, #FFA500 100%)"
+                            : undefined,
+                        }}
+                      >
+                        {inBag > 0 && (
+                          <span
+                            className={`absolute -top-1 -right-1 min-w-[17px] h-4 px-1 rounded-full text-[9px] font-black flex items-center justify-center shadow-xs ${
+                              isSelected
+                                ? "bg-gray-950 text-[#FFD700]"
+                                : "bg-[#FFD700] text-gray-950"
+                            }`}
+                          >
+                            {inBag}
+                          </span>
+                        )}
+                        <span className="text-xl sm:text-2xl leading-none flex-shrink-0">
+                          {data.emoji}
+                        </span>
+                        <div className="text-left min-w-0">
+                          <p
+                            className={`font-black text-xs leading-tight truncate ${
+                              isSelected ? "text-gray-950" : "text-gray-800"
+                            }`}
+                          >
+                            {cat}
+                          </p>
+                          <p
+                            className={`text-[9.5px] font-bold mt-0.5 truncate ${
+                              isSelected ? "text-gray-900/80" : "text-gray-400"
+                            }`}
+                          >
+                            {pricingLoading
+                              ? "..."
+                              : `${count} ${count === 1 ? "item" : "items"}`}
+                          </p>
+                        </div>
+                      </motion.button>
+                    );
+                  })}
+                </div>
               </div>
+            </div>
+
+            {/* Mobile: Single Compact & Expandable Fabric Care Notice */}
+            <div className="lg:hidden mb-3.5 rounded-2xl bg-amber-50/80 border border-amber-200/90 px-3 py-2.5 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setShowMobileCareDetails((prev) => !prev)}
+                className="w-full flex items-center justify-between gap-2 text-left"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-5 h-5 rounded-md bg-amber-400 text-black flex items-center justify-center shrink-0">
+                    <AlertTriangle size={11} className="text-black font-bold" />
+                  </div>
+                  <p className="text-[11px] font-bold text-gray-800 truncate">
+                    <span className="font-black text-amber-950">Fabric Care Policy:</span> Check garment tag before choosing service
+                  </p>
+                </div>
+                <span className="text-[10px] font-black text-amber-800 shrink-0 underline decoration-amber-400">
+                  {showMobileCareDetails ? "Hide" : "Read"}
+                </span>
+              </button>
+
+              {showMobileCareDetails && (
+                <div className="mt-2 pt-2 border-t border-amber-200/70 space-y-1 text-[10.5px] text-gray-700 leading-relaxed">
+                  <p>
+                    Zusko is not liable for damage, shrinking, or color bleeding resulting from inappropriate service selection.
+                  </p>
+                  <p className="font-medium text-gray-800">
+                    <strong>Stain Disclaimer:</strong> Every effort is made to remove all stains, but 100% stain removal cannot be guaranteed.
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* ── ITEM GRID / LIST ─────────────────────────── */}
@@ -1141,25 +1685,30 @@ export default function BookLaundry() {
                     </span>
                     <span className="text-gray-300">•</span>
                     <span className="text-[10px] font-black uppercase tracking-[0.16em] text-amber-600">
-                      {selectedCategory}
+                      {isSearchActive ? "All Categories" : selectedCategory}
                     </span>
                   </div>
                   <h2 className="text-lg sm:text-2xl font-black tracking-tight text-gray-950 mt-0.5">
-                    {search ? `Results for "${search}"` : `${selectedCategory} Collection`}
+                    {isSearchActive
+                      ? `Results for "${searchQuery}"`
+                      : `${selectedCategory} Collection`}
                   </h2>
                 </div>
 
                 <div className="flex items-center gap-1.5">
                   {search && (
                     <button
+                      type="button"
                       onClick={() => setSearch("")}
-                      className="inline-flex items-center gap-1 text-[11px] font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 px-2.5 py-1 rounded-full transition-colors"
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 px-2.5 py-1 rounded-full transition-colors cursor-pointer"
                     >
                       Clear <X size={11} />
                     </button>
                   )}
                   <span className="rounded-full border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-extrabold text-gray-600 shadow-xs">
-                    {currentItems.length} {currentItems.length === 1 ? "item" : "items"}
+                    {pricingLoading
+                      ? "Loading..."
+                      : `${currentItems.length} ${currentItems.length === 1 ? "item" : "items"}`}
                   </span>
                 </div>
               </div>
@@ -1186,8 +1735,8 @@ export default function BookLaundry() {
                 </div>
               )}
 
-              {/* Fabric Care Policy Banner above Items Grid */}
-              <div className="mb-3 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-amber-50 via-white to-amber-50 border border-amber-200/90 flex items-center justify-between gap-2.5 text-[11px] shadow-2xs">
+              {/* Desktop Fabric Care Policy Banner above Items Grid (mobile shows single collapsible banner above) */}
+              <div className="hidden lg:flex mb-3 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-amber-50 via-white to-amber-50 border border-amber-200/90 items-center justify-between gap-2.5 text-[11px] shadow-2xs">
                 <div className="flex items-center gap-2">
                   <span className="text-sm shrink-0">⚠️</span>
                   <span className="font-semibold text-gray-800">
@@ -1196,52 +1745,140 @@ export default function BookLaundry() {
                 </div>
               </div>
 
-              {/* Responsive Single Column List */}
-              <div className="grid grid-cols-1 gap-2.5 sm:gap-3">
+              {/* Responsive Multi-Column Item Grid */}
+              <div
+                className={`grid gap-2.5 sm:gap-3 ${
+                  cartCount > 0
+                    ? "grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-1"
+                    : "grid-cols-1 md:grid-cols-2"
+                }`}
+              >
                 <AnimatePresence mode="popLayout">
-                  {isLoading
-                    ? Array.from({ length: 6 }).map((_, i) => <SkeletonCard key={i} />)
-                    : currentItems.length === 0
-                    ? (
-                      <motion.div
-                        initial={{ opacity: 0, y: 15 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="col-span-full flex flex-col items-center py-14 sm:py-20 text-center bg-white rounded-3xl border border-gray-100 p-6"
+                  {pricingLoading ? (
+                    Array.from({ length: 6 }).map((_, i) => <SkeletonCard key={i} />)
+                  ) : pricingError ? (
+                    <motion.div
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="col-span-full flex flex-col items-center py-12 sm:py-16 text-center bg-white rounded-3xl border border-red-100 p-6"
+                    >
+                      <span className="text-4xl mb-3">⚠️</span>
+                      <p className="font-extrabold text-gray-900 text-base sm:text-lg">
+                        Unable to load garment menu
+                      </p>
+                      <p className="text-gray-500 text-xs sm:text-sm mt-1 max-w-sm">
+                        {pricingError}
+                      </p>
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => setPricingReloadKey((k) => k + 1)}
+                        className="mt-4 inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs sm:text-sm font-black shadow-sm cursor-pointer"
+                        style={{ background: "#FFD700", color: "#101010" }}
                       >
-                        <span className="text-4xl sm:text-5xl mb-3">🔍</span>
-                        <p className="font-extrabold text-gray-900 text-base sm:text-lg">No clothes found</p>
-                        <p className="text-gray-400 text-xs sm:text-sm mt-1 max-w-xs">
-                          {search ? `We couldn't find anything matching "${search}"` : "No items available in this category & service."}
-                        </p>
-                        <motion.button
-                          whileTap={{ scale: 0.95 }}
-                          onClick={() => setSearch("")}
-                          className="mt-4 px-5 py-2 rounded-full text-xs sm:text-sm font-black shadow-sm"
-                          style={{ background: "#FFD700", color: "#101010" }}
-                        >
-                          Browse All Clothes
-                        </motion.button>
-                      </motion.div>
-                    )
-                    : currentItems.map((item, i) => {
-                        const qty = getItemQty(item);
-                        const price = Number(item.price);
-                        return (
-                          <ItemCard
-                            key={item._id}
-                            item={item}
-                            qty={qty}
-                            price={price}
-                            index={i}
-                            selectedService={selectedService}
-                            selectedCareLevel={selectedCareLevel}
-                            selectedCategory={selectedCategory}
-                            addItem={addItem}
-                            increaseQty={increaseQty}
-                            decreaseQty={decreaseQty}
-                          />
-                        );
-                      })}
+                        <RefreshCw size={14} />
+                        Retry Loading Prices
+                      </motion.button>
+                    </motion.div>
+                  ) : currentItems.length === 0 ? (
+                    <motion.div
+                      initial={{ opacity: 0, y: 15 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="col-span-full flex flex-col items-center py-12 sm:py-16 text-center bg-white rounded-3xl border border-gray-100 p-6"
+                    >
+                      <span className="text-4xl sm:text-5xl mb-3">
+                        {isSearchActive ? "🔍" : "🧺"}
+                      </span>
+                      <p className="font-extrabold text-gray-900 text-base sm:text-lg">
+                        {isSearchActive
+                          ? `No "${searchQuery}" in ${selectedService}`
+                          : (serviceCatalogCounts[selectedService] || 0) === 0
+                          ? `${selectedService} menu coming soon`
+                          : `No ${selectedCategory} items in ${selectedService}`}
+                      </p>
+                      <p className="text-gray-500 text-xs sm:text-sm mt-1 max-w-md">
+                        {isSearchActive
+                          ? otherServiceSearchMatches.length > 0
+                            ? `Found matching items in other services below — tap one to switch:`
+                            : `We couldn't find any "${searchQuery}" across ${selectedService}.`
+                          : (serviceCatalogCounts[selectedService] || 0) === 0
+                          ? `Items for ${selectedService} are currently being updated. You can switch to another service below.`
+                          : `Try another category in ${selectedService} or switch service below.`}
+                      </p>
+
+                      <div className="mt-4 flex flex-wrap items-center justify-center gap-2 max-w-lg">
+                        {isSearchActive &&
+                          otherServiceSearchMatches.map((match) => (
+                            <button
+                              key={match.name}
+                              type="button"
+                              onClick={() => handleSelectService(match.name)}
+                              className="px-3.5 py-2 rounded-full text-xs font-extrabold bg-gray-900 text-[#FFD700] hover:bg-black transition-colors shadow-xs cursor-pointer"
+                            >
+                              {match.count} in {match.name} →
+                            </button>
+                          ))}
+
+                        {!isSearchActive &&
+                          otherCategoriesInService.map((cat) => (
+                            <button
+                              key={cat.name}
+                              type="button"
+                              onClick={() => setSelectedCategory(cat.name)}
+                              className="px-3.5 py-2 rounded-full text-xs font-bold bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100 transition-colors cursor-pointer"
+                            >
+                              {categoryMeta[cat.name]?.emoji} {cat.name} ({cat.count})
+                            </button>
+                          ))}
+
+                        {!isSearchActive &&
+                          otherCategoriesInService.length === 0 &&
+                          availableOtherServices.map((svc) => (
+                            <button
+                              key={svc.name}
+                              type="button"
+                              onClick={() => handleSelectService(svc.name)}
+                              className="px-3.5 py-2 rounded-full text-xs font-bold bg-gray-100 text-gray-800 hover:bg-gray-200 transition-colors cursor-pointer"
+                            >
+                              {svc.name} ({svc.count})
+                            </button>
+                          ))}
+
+                        {isSearchActive && (
+                          <motion.button
+                            type="button"
+                            whileTap={{ scale: 0.95 }}
+                            onClick={() => setSearch("")}
+                            className="px-5 py-2 rounded-full text-xs sm:text-sm font-black shadow-sm cursor-pointer"
+                            style={{ background: "#FFD700", color: "#101010" }}
+                          >
+                            Clear Search
+                          </motion.button>
+                        )}
+                      </div>
+                    </motion.div>
+                  ) : (
+                    currentItems.map((item, i) => {
+                      const qty = getItemQty(item);
+                      const price = Number(item.price);
+                      return (
+                        <ItemCard
+                          key={item._id}
+                          item={item}
+                          qty={qty}
+                          price={price}
+                          index={i}
+                          selectedService={selectedService}
+                          selectedCareLevel={selectedCareLevel}
+                          selectedCategory={selectedCategory}
+                          isSearchActive={isSearchActive}
+                          addItem={addItem}
+                          increaseQty={increaseQty}
+                          decreaseQty={decreaseQty}
+                        />
+                      );
+                    })
+                  )}
                 </AnimatePresence>
               </div>
             </div>
@@ -1409,7 +2046,7 @@ export default function BookLaundry() {
                       >
                         <div className="flex items-center gap-3 min-w-0 flex-1">
                           <span className="text-2xl flex-shrink-0">
-                            {itemEmoji[item.name] || "🧺"}
+                            {getItemEmoji(item.name, item.variant)}
                           </span>
                           <div className="min-w-0 flex-1">
                             <p className="text-sm font-bold text-gray-900 leading-snug truncate">
@@ -1729,7 +2366,7 @@ function CartSummaryPanel({
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-start gap-2.5 min-w-0 flex-1">
                     <span className="text-lg leading-none flex-shrink-0 mt-0.5">
-                      {itemEmoji[item.name] || "🧺"}
+                      {getItemEmoji(item.name, item.variant)}
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-[13px] font-bold text-gray-800 leading-snug truncate">
@@ -1885,14 +2522,12 @@ function ItemCard({
   selectedService,
   selectedCareLevel,
   selectedCategory,
+  isSearchActive,
   addItem,
   increaseQty,
   decreaseQty
 }) {
-  const emoji =
-    itemEmoji[item.name] ||
-    itemEmoji[item.variant ? `${item.name} (${item.variant})` : item.name] ||
-    "🧺";
+  const emoji = getItemEmoji(item.name, item.variant);
 
   const displayName = item.variant ? `${item.name} (${item.variant})` : item.name;
   const isInCart = qty > 0;
@@ -1941,6 +2576,11 @@ function ItemCard({
             <span className="text-[10px] sm:text-[11px] font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
               {selectedService}
             </span>
+            {isSearchActive && item.category && (
+              <span className="text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/70">
+                {item.category}
+              </span>
+            )}
 
             {selectedService === "Dry Clean" && selectedCareLevel === "premium" && (
               <span
@@ -2021,7 +2661,7 @@ function ItemCard({
                       selectedService === "Dry Clean"
                         ? selectedCareLevel
                         : null,
-                    category: selectedCategory,
+                    category: item.category || selectedCategory,
                   })
                 }
                 className="h-9 px-4 sm:h-10 sm:px-6 rounded-full font-black text-xs sm:text-sm flex items-center justify-center gap-1 transition-all shadow-xs active:shadow-none"
