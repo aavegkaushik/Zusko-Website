@@ -1,7 +1,8 @@
-import { useLocation, useNavigate, Navigate } from "react-router-dom";
-import { useContext, useState, useMemo } from "react";
+import { useLocation, useNavigate, useSearchParams, Navigate } from "react-router-dom";
+import { useContext, useState, useMemo, useEffect, useRef } from "react";
 import { CartContext } from "../context/CartContext";
 import { AuthContext } from "../context/AuthContext";
+import PriceChangedModal from "../components/PriceChangedModal";
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import {
@@ -107,9 +108,11 @@ const loadRazorpayScript = () => {
 
 export default function Payment() {
   const { state } = useLocation();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { clearCart } = useContext(CartContext);
+  const { clearCart, syncCartWithLivePricing } = useContext(CartContext);
   const { user } = useContext(AuthContext) || {};
+  const urlQuoteId = searchParams.get("quoteId") || "";
 
   // Default to "online" for high-conversion recommended flow
   const [selectedMethod, setSelectedMethod] = useState("online"); // "online" | "cod"
@@ -117,6 +120,11 @@ export default function Payment() {
   const [verificationStep, setVerificationStep] = useState(null); // null | "verifying" | "creating_order" | "success" | "failed"
   const [verificationError, setVerificationError] = useState("");
   const [showAllItems, setShowAllItems] = useState(false);
+  const [priceChangeModal, setPriceChangeModal] = useState(null);
+  const [syncingCartReview, setSyncingCartReview] = useState(false);
+  const [quoteValidating, setQuoteValidating] = useState(Boolean(urlQuoteId));
+  const [hydratedQuoteOrder, setHydratedQuoteOrder] = useState(null);
+  const paymentLockRef = useRef(false);
 
   // Safe orderData caching to prevent blank screen or redirect on page refresh
   const cachedOrderData = useMemo(() => {
@@ -127,13 +135,123 @@ export default function Payment() {
     try {
       const saved = sessionStorage.getItem("currentCheckoutOrderData");
       return saved ? JSON.parse(saved) : null;
-    } catch (e) {
+    } catch {
       return null;
     }
   }, [state]);
 
-  if (!cachedOrderData) return <Navigate to="/place-order" replace />;
-  const orderData = cachedOrderData;
+  const activeOrderData = cachedOrderData || hydratedQuoteOrder;
+  const activeQuoteId = urlQuoteId || activeOrderData?.quoteId || "";
+
+  // Validate server-side CheckoutQuote on Payment mount & page refresh
+  useEffect(() => {
+    let cancelled = false;
+    if (!activeQuoteId) {
+      setQuoteValidating(false);
+      return undefined;
+    }
+
+    const verifyQuoteOnLoad = async () => {
+      try {
+        setQuoteValidating(true);
+        const res = await API.get(`/orders/checkout-quote/${encodeURIComponent(activeQuoteId)}`);
+        if (cancelled) return;
+        const quote = res.data?.data;
+        if (quote) {
+          const summary = quote.pricingSummary || {};
+          const nextOrderData = {
+            ...(cachedOrderData || {}),
+            quoteId: quote.quoteId,
+            pricingVersionHash: quote.pricingVersionHash,
+            items: Array.isArray(quote.items)
+              ? quote.items.map((it) => ({ ...it, price: it.finalPrice }))
+              : cachedOrderData?.items || [],
+            originalTotal: summary.originalTotal ?? cachedOrderData?.originalTotal,
+            promotionalDiscount: summary.promotionalDiscount ?? cachedOrderData?.promotionalDiscount,
+            deliveryFee: summary.deliveryFee ?? cachedOrderData?.deliveryFee,
+            handlingFee: summary.handlingFee ?? cachedOrderData?.handlingFee,
+            customSlotFee: summary.customSlotFee ?? cachedOrderData?.customSlotFee,
+            discount: summary.couponDiscount ?? cachedOrderData?.discount,
+            couponCode: summary.couponCode || cachedOrderData?.couponCode || null,
+            total: summary.finalAmount ?? cachedOrderData?.total,
+            address: cachedOrderData?.address || {
+              fullAddress: quote.addressSnapshot?.fullAddress,
+              pincode: quote.addressSnapshot?.pincode,
+              location: {
+                latitude: quote.addressSnapshot?.latitude,
+                longitude: quote.addressSnapshot?.longitude,
+              },
+            },
+            pickup: cachedOrderData?.pickup || quote.pickupSnapshot,
+          };
+          setHydratedQuoteOrder(nextOrderData);
+          sessionStorage.setItem("currentCheckoutOrderData", JSON.stringify(nextOrderData));
+        }
+      } catch (err) {
+        if (cancelled) return;
+        const status = err?.response?.status;
+        const data = err?.response?.data;
+        if (status === 409 || status === 404) {
+          setPriceChangeModal(
+            data || {
+              code: "QUOTE_EXPIRED",
+              message:
+                "Your checkout quote has expired or prices have updated. Please review your cart.",
+            }
+          );
+        }
+      } finally {
+        if (!cancelled) setQuoteValidating(false);
+      }
+    };
+
+    verifyQuoteOnLoad();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeQuoteId, cachedOrderData]);
+
+  const handleReviewUpdatedCart = async () => {
+    setSyncingCartReview(true);
+    try {
+      await syncCartWithLivePricing(priceChangeModal?.changedItems || []);
+      sessionStorage.removeItem("currentCheckoutOrderData");
+    } finally {
+      setSyncingCartReview(false);
+      setPriceChangeModal(null);
+      navigate("/cart", { replace: true });
+    }
+  };
+
+  if (!activeOrderData && !urlQuoteId) return <Navigate to="/place-order" replace />;
+  if (!activeOrderData && quoteValidating) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F8F9FB] px-4">
+        <div className="text-center space-y-3">
+          <RefreshCw size={28} className="mx-auto animate-spin text-amber-600" />
+          <p className="text-sm font-bold text-gray-800">
+            Validating latest item prices...
+          </p>
+        </div>
+      </div>
+    );
+  }
+  if (!activeOrderData && priceChangeModal) {
+    return (
+      <div className="min-h-screen bg-[#F8F9FB]">
+        <PriceChangedModal
+          open={true}
+          data={priceChangeModal}
+          syncing={syncingCartReview}
+          onReviewCart={handleReviewUpdatedCart}
+          onReturnToCart={handleReviewUpdatedCart}
+        />
+      </div>
+    );
+  }
+  if (!activeOrderData) return <Navigate to="/place-order" replace />;
+
+  const orderData = activeOrderData;
 
   // ── TEMPORARY LAUNCHING SOON MODE ─────────────────────────────────────────
   // Set to false when ready to go live. All backend APIs remain 100% intact!
@@ -141,6 +259,8 @@ export default function Payment() {
 
   // ── CASH ON DELIVERY / PICKUP ─────────────────────────────────────────────
   const handleCOD = async () => {
+    if (paymentLockRef.current || processingMethod) return;
+    paymentLockRef.current = true;
     setProcessingMethod("cod");
 
     if (LAUNCHING_SOON_MODE) {
@@ -155,6 +275,7 @@ export default function Payment() {
     try {
       const response = await API.post("/orders/create", {
         ...orderData,
+        quoteId: orderData.quoteId || activeQuoteId || undefined,
         couponCode: orderData.couponCode || null,
         payment: {
           method: "COD",
@@ -196,22 +317,22 @@ export default function Payment() {
       });
     } catch (err) {
       console.error("ORDER ERROR (COD):", err.response?.data || err);
-      if (err.response?.data?.code === "PRICE_CHANGED") {
-        const latestTotal = err.response.data.latestTotal;
-        toast(`Pricing updated: Your order total is now ₹${latestTotal}`, {
-          icon: "ℹ️",
-          duration: 5000,
-        });
-        if (latestTotal !== undefined) {
-          orderData.total = latestTotal;
-          sessionStorage.setItem("currentCheckoutOrderData", JSON.stringify(orderData));
-        }
+      const errData = err.response?.data;
+      if (
+        err.response?.status === 409 &&
+        (errData?.code === "PRICE_CHANGED" ||
+          errData?.code === "QUOTE_EXPIRED" ||
+          errData?.code === "QUOTE_NOT_FOUND" ||
+          errData?.code === "QUOTE_ALREADY_CONSUMED")
+      ) {
+        setPriceChangeModal(errData);
       } else {
         toast.error(
-          err.response?.data?.message || "Failed to create order. Please try again."
+          errData?.message || "Failed to create order. Please try again."
         );
       }
     } finally {
+      paymentLockRef.current = false;
       setProcessingMethod(null);
     }
   };
@@ -220,6 +341,8 @@ export default function Payment() {
   // Order is created in MongoDB ONLY AFTER payment is successfully verified.
   // If user closes or exits the Razorpay window, NO order is created in database.
   const handleOnlinePayment = async () => {
+    if (paymentLockRef.current || processingMethod) return;
+    paymentLockRef.current = true;
     setProcessingMethod("online");
 
     if (LAUNCHING_SOON_MODE) {
@@ -236,20 +359,27 @@ export default function Payment() {
       const isScriptLoaded = await loadRazorpayScript();
       if (!isScriptLoaded || !window.Razorpay) {
         toast.error("Payment gateway could not be loaded. Please check your internet connection.");
+        paymentLockRef.current = false;
         setProcessingMethod(null);
         return;
       }
 
-      // 2. Create Razorpay order on backend WITHOUT creating MongoDB order
+      // 2. Validate latest DB prices & create Razorpay order on backend
       const { data } = await API.post("/payment/create-order", {
+        quoteId: orderData.quoteId || activeQuoteId || undefined,
         amount: orderData.total,
         orderData: {
           ...orderData,
+          quoteId: orderData.quoteId || activeQuoteId || undefined,
           couponCode: orderData.couponCode || null,
         },
       });
 
       const razorpayOrder = data.data || data.order || data;
+      if (razorpayOrder?.quoteId && razorpayOrder.quoteId !== orderData.quoteId) {
+        orderData.quoteId = razorpayOrder.quoteId;
+        sessionStorage.setItem("currentCheckoutOrderData", JSON.stringify(orderData));
+      }
       const razorpayKey =
         razorpayOrder.key ||
         import.meta.env.VITE_RAZORPAY_KEY ||
@@ -258,6 +388,7 @@ export default function Payment() {
       if (!razorpayKey) {
         console.error("Razorpay Key ID is not configured.");
         toast.error("Payment configuration missing. Please contact support.");
+        paymentLockRef.current = false;
         setProcessingMethod(null);
         setVerificationStep(null);
         return;
@@ -291,17 +422,19 @@ export default function Payment() {
             // Reassure user during verification
             setVerificationStep("verifying");
 
-            // Step A: Validate payment signature on backend
+            // Step A: Validate payment signature & post-initiation live price check on backend
             await API.post("/payment/verify", {
+              quoteId: orderData.quoteId || razorpayOrder?.quoteId || activeQuoteId || undefined,
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
             });
 
-            // Step B: Create confirmed order on backend ONLY after payment is completed & verified
+            // Step B: Create confirmed order on backend ONLY after payment & price lock are verified
             setVerificationStep("creating_order");
             const orderRes = await API.post("/orders/create", {
               ...orderData,
+              quoteId: orderData.quoteId || razorpayOrder?.quoteId || activeQuoteId || undefined,
               couponCode: orderData.couponCode || null,
               payment: {
                 method: "ONLINE",
@@ -352,9 +485,22 @@ export default function Payment() {
             }, 800);
           } catch (err) {
             console.error("PAYMENT VERIFICATION / ORDER CREATION FAILED:", err);
+            const errData = err?.response?.data;
+            if (
+              err?.response?.status === 409 &&
+              (errData?.code === "PRICE_CHANGED" ||
+                errData?.code === "PRICE_CHANGED_AFTER_PAYMENT" ||
+                errData?.code === "QUOTE_EXPIRED")
+            ) {
+              setVerificationStep(null);
+              paymentLockRef.current = false;
+              setProcessingMethod(null);
+              setPriceChangeModal(errData);
+              return;
+            }
             setVerificationStep("failed");
             setVerificationError(
-              err.response?.data?.message ||
+              errData?.message ||
                 err.message ||
                 "Payment was received, but order confirmation encountered an issue. Please contact support with Payment ID: " +
                   (response.razorpay_payment_id || "N/A")
@@ -364,6 +510,7 @@ export default function Payment() {
         modal: {
           ondismiss: () => {
             console.log("Razorpay checkout modal closed by user without paying.");
+            paymentLockRef.current = false;
             setProcessingMethod(null);
             setVerificationStep(null);
             toast("Payment window closed. Order was not created. You can retry when ready.", {
@@ -383,6 +530,7 @@ export default function Payment() {
         toast.error(
           response.error?.description || "Payment failed. Please try another method."
         );
+        paymentLockRef.current = false;
         setProcessingMethod(null);
         setVerificationStep(null);
       });
@@ -390,23 +538,24 @@ export default function Payment() {
       rzp.open();
     } catch (err) {
       console.error("ONLINE PAYMENT ERROR:", err.response?.data || err);
-      if (err.response?.data?.code === "PRICE_CHANGED") {
-        const latestTotal = err.response.data.latestTotal;
-        toast(`Pricing updated: Your order total is now ₹${latestTotal}`, {
-          icon: "ℹ️",
-          duration: 5000,
-        });
-        if (latestTotal !== undefined) {
-          orderData.total = latestTotal;
-          sessionStorage.setItem("currentCheckoutOrderData", JSON.stringify(orderData));
-        }
+      const errData = err.response?.data;
+      if (
+        err.response?.status === 409 &&
+        (errData?.code === "PRICE_CHANGED" ||
+          errData?.code === "QUOTE_EXPIRED" ||
+          errData?.code === "QUOTE_NOT_FOUND" ||
+          errData?.code === "QUOTE_ALREADY_CONSUMED" ||
+          errData?.code === "PRICE_CHANGED_AFTER_PAYMENT")
+      ) {
+        setPriceChangeModal(errData);
       } else {
         toast.error(
-          err.response?.data?.message ||
+          errData?.message ||
             err.message ||
             "Failed to initialize payment gateway. Please try again."
         );
       }
+      paymentLockRef.current = false;
       setProcessingMethod(null);
       setVerificationStep(null);
     }
@@ -1548,6 +1697,14 @@ export default function Payment() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <PriceChangedModal
+        open={Boolean(priceChangeModal)}
+        data={priceChangeModal}
+        syncing={syncingCartReview}
+        onReviewCart={handleReviewUpdatedCart}
+        onReturnToCart={handleReviewUpdatedCart}
+      />
     </div>
   );
 }

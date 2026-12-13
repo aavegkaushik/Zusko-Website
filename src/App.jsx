@@ -41,6 +41,7 @@ const Success = lazy(() => import("./Pages/Success.jsx"));
 const TrackOrder = lazy(() => import("./Pages/TrackOrder.jsx"));
 const MyOrders = lazy(() => import("./Pages/MyOrders.jsx"));
 const RateOrder = lazy(() => import("./Pages/RateOrder.jsx"));
+const CancellationFeedback = lazy(() => import("./Pages/CancellationFeedback.jsx"));
 const Profile = lazy(() => import("./Pages/Profile.jsx"));
 const EditProfile = lazy(() => import("./Pages/EditProfile.jsx"));
 const Addresses = lazy(() => import("./Pages/Addresses.jsx"));
@@ -196,6 +197,10 @@ const App = () => {
                       <RateOrder />
                     </ProtectedRoute>
                   }
+                />
+                <Route
+                  path="/orders/:id/cancellation-feedback"
+                  element={<CancellationFeedback />}
                 />
 
                 <Route

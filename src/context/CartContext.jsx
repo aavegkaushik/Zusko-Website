@@ -78,6 +78,40 @@ export const CartProvider = ({ children }) => {
 
   const [couponMessage, setCouponMessage] = useState("");
 
+  const [pricingSyncing, setPricingSyncing] = useState(false);
+
+  const [highlightedChangedItems, setHighlightedChangedItems] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem("zuskoPriceChangeNotice");
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const recordPriceChanges = useCallback((changes = []) => {
+    const list = Array.isArray(changes) ? changes : [];
+    setHighlightedChangedItems(list);
+    try {
+      if (list.length > 0) {
+        sessionStorage.setItem("zuskoPriceChangeNotice", JSON.stringify(list));
+      } else {
+        sessionStorage.removeItem("zuskoPriceChangeNotice");
+      }
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+
+  const clearPriceChangeHighlights = useCallback(() => {
+    setHighlightedChangedItems([]);
+    try {
+      sessionStorage.removeItem("zuskoPriceChangeNotice");
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+
   // =========================================================
   // REVALIDATION CONTROL
   // =========================================================
@@ -374,7 +408,7 @@ const getCouponItems = useCallback(() => {
   // FETCH AVAILABLE COUPONS
   // =========================================================
 
-const fetchAvailableCoupons = useCallback(async () => {
+const fetchAvailableCoupons = useCallback(async ({ fresh = false } = {}) => {
   try {
     // If cart is empty or has already discounted items, coupons are not eligible
     if (!cart.length || Number(total) <= 0 || hasDiscountedItems) {
@@ -402,6 +436,7 @@ const fetchAvailableCoupons = useCallback(async () => {
       params: {
         total: Number(total),
         items: JSON.stringify(items),
+        ...(fresh ? { fresh: "true" } : {}),
       },
     });
 
@@ -950,6 +985,173 @@ useEffect(() => {
   };
 
   // =========================================================
+  // SYNC CART ITEMS WITH LIVE DATABASE PRICING (BYPASS CACHE)
+  // =========================================================
+  const syncCartWithLivePricing = useCallback(
+    async (overrideChangedItems = []) => {
+      if (!cart.length) {
+        if (Array.isArray(overrideChangedItems) && overrideChangedItems.length > 0) {
+          recordPriceChanges(overrideChangedItems);
+        }
+        return { updatedCart: [], changedItems: overrideChangedItems || [] };
+      }
+
+      setPricingSyncing(true);
+      try {
+        const res = await API.get("/pricing", { params: { fresh: "true" } });
+        const catalog = Array.isArray(res.data?.data) ? res.data.data : [];
+        const detectedChanges = [];
+        const updatedCart = [];
+
+        const toPaise = (v) => Math.round(Number(v || 0) * 100);
+
+        for (const item of cart) {
+          const targetId = String(item.pricingId || item._id || "");
+          const matched =
+            (targetId &&
+              catalog.find((p) => String(p._id) === targetId)) ||
+            catalog.find(
+              (p) =>
+                String(p.name || "").trim().toLowerCase() ===
+                  String(item.name || "").trim().toLowerCase() &&
+                p.service === item.service &&
+                (item.service === "Dry Clean"
+                  ? (p.careLevel || "regular") === (item.careLevel || "regular")
+                  : true) &&
+                (item.category ? p.category === item.category : true)
+            ) ||
+            catalog.find(
+              (p) =>
+                String(p.name || "").trim().toLowerCase() ===
+                  String(item.name || "").trim().toLowerCase() &&
+                p.service === item.service
+            );
+
+          if (!matched) {
+            const oldUnit = Number(
+              item.finalPrice !== undefined ? item.finalPrice : item.price || 0
+            );
+            detectedChanges.push({
+              itemId: targetId || item.name,
+              pricingId: targetId,
+              itemName: item.name,
+              service: item.service,
+              oldPrice: oldUnit,
+              newPrice: null,
+              reason: "ITEM_UNAVAILABLE",
+            });
+            continue;
+          }
+
+          const newOriginal = Number(
+            matched.originalPrice !== undefined ? matched.originalPrice : matched.price || 0
+          );
+          const newFinal = Number(
+            matched.finalPrice !== undefined ? matched.finalPrice : matched.price || 0
+          );
+          const newDiscountAmount = Number(
+            matched.discountAmount !== undefined
+              ? matched.discountAmount
+              : Math.max(0, newOriginal - newFinal)
+          );
+          const newDiscountPct = Number(
+            matched.discountPercentage !== undefined
+              ? matched.discountPercentage
+              : newOriginal > 0
+                ? Math.round((newDiscountAmount / newOriginal) * 100)
+                : 0
+          );
+
+          const oldFinal = Number(
+            item.finalPrice !== undefined ? item.finalPrice : item.price || 0
+          );
+          const oldOriginal = Number(
+            item.originalPrice !== undefined ? item.originalPrice : oldFinal
+          );
+
+          if (
+            toPaise(oldFinal) !== toPaise(newFinal) ||
+            toPaise(oldOriginal) !== toPaise(newOriginal) ||
+            Number(item.discountPercentage || 0) !== newDiscountPct
+          ) {
+            detectedChanges.push({
+              itemId: String(matched._id),
+              pricingId: String(matched._id),
+              itemName: matched.name,
+              service: matched.service,
+              category: matched.category,
+              careLevel:
+                matched.service === "Dry Clean"
+                  ? item.careLevel || matched.careLevel || "regular"
+                  : null,
+              qty: item.qty,
+              oldPrice: oldFinal,
+              newPrice: newFinal,
+              oldOriginalPrice: oldOriginal,
+              newOriginalPrice: newOriginal,
+              oldDiscountPercentage: Number(item.discountPercentage || 0),
+              newDiscountPercentage: newDiscountPct,
+              reason: "PRICE_UPDATED",
+            });
+          }
+
+          updatedCart.push({
+            ...item,
+            pricingId: matched._id,
+            category: matched.category || item.category,
+            variant: matched.variant || item.variant,
+            originalPrice: newOriginal,
+            finalPrice: newFinal,
+            price: newFinal,
+            discountAmount: newDiscountAmount,
+            discountPercentage: newDiscountPct,
+            isDiscounted: Boolean(matched.isDiscounted || newDiscountAmount > 0),
+            appliedPromotion: matched.appliedPromotion || null,
+            appliedPromotionName: matched.appliedPromotionName || "",
+          });
+        }
+
+        setCart(updatedCart);
+
+        const mergedChanges = [...detectedChanges];
+        if (Array.isArray(overrideChangedItems)) {
+          for (const oc of overrideChangedItems) {
+            const exists = mergedChanges.some(
+              (dc) =>
+                (oc.pricingId && dc.pricingId === String(oc.pricingId)) ||
+                (oc.itemName && dc.itemName === oc.itemName && dc.service === oc.service)
+            );
+            if (!exists) mergedChanges.push(oc);
+          }
+        }
+
+        if (mergedChanges.length > 0) {
+          recordPriceChanges(mergedChanges);
+        }
+
+        try {
+          sessionStorage.removeItem("currentCheckoutOrderData");
+        } catch {
+          // ignore
+        }
+
+        await fetchAvailableCoupons({ fresh: true }).catch(() => {});
+
+        return { updatedCart, changedItems: mergedChanges };
+      } catch (err) {
+        console.warn("Live cart pricing sync skipped:", err?.message);
+        if (Array.isArray(overrideChangedItems) && overrideChangedItems.length > 0) {
+          recordPriceChanges(overrideChangedItems);
+        }
+        return { updatedCart: cart, changedItems: overrideChangedItems || [] };
+      } finally {
+        setPricingSyncing(false);
+      }
+    },
+    [cart, fetchAvailableCoupons, recordPriceChanges]
+  );
+
+  // =========================================================
   // FINAL TOTAL
   // =========================================================
 
@@ -1026,6 +1228,20 @@ useEffect(() => {
         couponMessage,
 
         fetchAvailableCoupons,
+
+        // ---------------------------------------------------
+        // LIVE PRICE VALIDATION SYNC
+        // ---------------------------------------------------
+
+        syncCartWithLivePricing,
+
+        highlightedChangedItems,
+
+        recordPriceChanges,
+
+        clearPriceChangeHighlights,
+
+        pricingSyncing,
       }}
     >
       {children}

@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
@@ -24,9 +24,11 @@ import {
   PackageCheck,
   Box,
   CheckCircle2,
+  X,
 } from "lucide-react";
 import API from "../config/api";
 import OrderAssistant from "../components/OrderAssistant";
+import { subscribeOrderTrackingWs } from "../utils/orderSocket";
 
 const MILESTONE_STEPS = [
   { key: "placed", label: "Order Placed", icon: Package },
@@ -401,9 +403,14 @@ export default function EnhancedTrackOrder() {
   const [loading, setLoading] = useState(true);
   const [showHelp, setShowHelp] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [cancelModalOpen, setCancelModalOpen] = useState(false);
+  const [cancelReasonChoice, setCancelReasonChoice] = useState("");
+  const [cancelReasonNote, setCancelReasonNote] = useState("");
+  const [cancellingOrder, setCancellingOrder] = useState(false);
+  const [wsConnected, setWsConnected] = useState(false);
   const isFetchingRef = useRef(false);
 
-  const fetchOrder = async (isInitial = false) => {
+  const fetchOrder = useCallback(async (isInitial = false) => {
     if (isFetchingRef.current) return;
     isFetchingRef.current = true;
     try {
@@ -422,18 +429,43 @@ export default function EnhancedTrackOrder() {
       isFetchingRef.current = false;
       if (isInitial) setLoading(false);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
     fetchOrder(true);
+    const pollIntervalMs = wsConnected
+      ? 45000
+      : order?.supportStatus?.hasActiveTicket
+        ? 7000
+        : 15000;
     const interval = setInterval(() => {
       if (order?.status === "completed" || order?.status === "cancelled") {
         return;
       }
       fetchOrder(false);
-    }, 15000);
+    }, pollIntervalMs);
     return () => clearInterval(interval);
-  }, [id, order?.status]);
+  }, [id, order?.status, order?.supportStatus?.hasActiveTicket, wsConnected, fetchOrder]);
+
+  useEffect(() => {
+    if (order?.status === "completed" || order?.status === "cancelled") {
+      setWsConnected(false);
+      return undefined;
+    }
+    const token = localStorage.getItem("token");
+    if (!token || !id) return undefined;
+
+    return subscribeOrderTrackingWs({
+      apiBaseUrl: import.meta.env.VITE_API_URL || API.defaults.baseURL,
+      socketUrl: import.meta.env.VITE_SOCKET_URL,
+      orderId: id,
+      token,
+      onStatusChange: (connected) => setWsConnected(Boolean(connected)),
+      onOrderEvent: () => {
+        fetchOrder(false);
+      },
+    });
+  }, [id, order?.status, fetchOrder]);
 
   const handlePayPendingOrder = async () => {
     try {
@@ -484,16 +516,37 @@ export default function EnhancedTrackOrder() {
     }
   };
 
-  const handleCancelOrder = async (orderId) => {
-    if (!window.confirm("Are you sure you want to cancel this order?")) return;
+  const handleCancelOrder = () => {
+    setCancelReasonChoice("");
+    setCancelReasonNote("");
+    setCancelModalOpen(true);
+  };
+
+  const handleConfirmCustomerCancel = async () => {
+    if (!order?._id || cancellingOrder) return;
+    const noteTrimmed = cancelReasonNote.trim();
+    const combinedReason =
+      cancelReasonChoice === "Something else"
+        ? noteTrimmed || "Something else"
+        : cancelReasonChoice
+          ? noteTrimmed
+            ? `${cancelReasonChoice} — ${noteTrimmed}`
+            : cancelReasonChoice
+          : noteTrimmed;
 
     try {
-      const { data } = await API.patch(`/orders/${orderId}/cancel`);
+      setCancellingOrder(true);
+      const { data } = await API.patch(`/orders/${order._id}/cancel`, {
+        reason: combinedReason,
+      });
       toast.success(data.message || "Order cancelled successfully");
+      setCancelModalOpen(false);
       fetchOrder();
     } catch (err) {
       console.error(err);
       toast.error(err.response?.data?.message || "Failed to cancel order");
+    } finally {
+      setCancellingOrder(false);
     }
   };
 
@@ -671,6 +724,41 @@ export default function EnhancedTrackOrder() {
             </div>
           </motion.div>
         </motion.header>
+
+        {/* Customer-Safe Support Coordination Notice */}
+        {order.status !== "cancelled" && order.status !== "completed" && order.supportStatus?.hasActiveTicket && (
+          <motion.section
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mb-6 flex flex-col gap-3 rounded-[24px] border-2 border-[#FFD700] bg-[#FFFBEB] p-5 shadow-md sm:mb-8 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#0A0A0A] text-[#FFD700] shadow">
+                <MessageCircle size={20} />
+              </div>
+              <div>
+                <p className="text-xs font-extrabold uppercase tracking-wider text-amber-800">
+                  Support Coordination Active
+                </p>
+                <p className="mt-0.5 text-sm font-bold text-[#0A0A0A] sm:text-base">
+                  {order.supportStatus.publicMessage ||
+                    "Our Support Team is coordinating your order."}
+                </p>
+                <p className="mt-1 text-xs text-slate-600">
+                  Our team may reach out on your registered number to coordinate pickup or delivery smoothly. Your order status remains unchanged until confirmed.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowHelp(true)}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0A0A0A] px-4 py-2.5 text-xs font-bold text-[#FFD700] shadow transition hover:bg-neutral-800"
+            >
+              <PhoneCall size={14} />
+              Contact Support
+            </button>
+          </motion.section>
+        )}
 
         {/* Progress */}
         {order.status !== "cancelled" && (
@@ -1122,6 +1210,98 @@ export default function EnhancedTrackOrder() {
           <OrderAssistant order={order} onClose={() => setShowHelp(false)} />
         )}
       </AnimatePresence>
+
+      {cancelModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          onClick={() => !cancellingOrder && setCancelModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md overflow-hidden rounded-3xl border border-yellow-300/60 bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b-2 border-[#FFD700] bg-[#0A0A0A] px-5 py-4 text-white">
+              <div>
+                <h3 className="text-base font-black text-white">Cancel Order?</h3>
+                <p className="text-xs text-gray-300">
+                  Order {order?.orderId || order?._id}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={cancellingOrder}
+                onClick={() => setCancelModalOpen(false)}
+                className="rounded-lg p-1.5 text-gray-300 hover:bg-white/10 hover:text-white disabled:opacity-50"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-4 p-5">
+              <p className="text-xs leading-relaxed text-slate-600">
+                Help us improve! Optionally let us know why you are cancelling (you can still cancel without selecting a reason):
+              </p>
+
+              <div className="flex flex-wrap gap-2">
+                {[
+                  "Pricing concerns",
+                  "Change in plans",
+                  "Incorrect order details",
+                  "Pickup or delivery timing",
+                  "Something else",
+                ].map((opt) => {
+                  const selected = cancelReasonChoice === opt;
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      disabled={cancellingOrder}
+                      onClick={() =>
+                        setCancelReasonChoice((prev) => (prev === opt ? "" : opt))
+                      }
+                      className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                        selected
+                          ? "border-[#0A0A0A] bg-[#FFD700]/30 text-[#0A0A0A]"
+                          : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <textarea
+                rows={2}
+                value={cancelReasonNote}
+                disabled={cancellingOrder}
+                onChange={(e) => setCancelReasonNote(e.target.value)}
+                placeholder="Optional note or reason..."
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-slate-800 outline-none focus:border-[#0A0A0A] focus:ring-2 focus:ring-[#FFD700]/40"
+              />
+
+              <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-3">
+                <button
+                  type="button"
+                  disabled={cancellingOrder}
+                  onClick={() => setCancelModalOpen(false)}
+                  className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  Keep Order
+                </button>
+                <button
+                  type="button"
+                  disabled={cancellingOrder}
+                  onClick={handleConfirmCustomerCancel}
+                  className="rounded-xl bg-red-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-red-700 disabled:opacity-60"
+                >
+                  {cancellingOrder ? "Cancelling..." : "Confirm Cancel"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

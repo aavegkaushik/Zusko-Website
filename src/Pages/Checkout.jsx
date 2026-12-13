@@ -38,6 +38,7 @@ import {
 import { PRE_BOOKING_CONFIG } from "../config/preBookingConfig";
 import AddressModal from "../components/AddressModal";
 import AllAddressesModal from "../components/AllAddressesModal";
+import PriceChangedModal from "../components/PriceChangedModal";
 import {
   MapContainer,
   TileLayer,
@@ -308,6 +309,7 @@ export default function Checkout() {
     handlingCharge,
     discount,
     coupon,
+    syncCartWithLivePricing,
   } = useContext(CartContext);
 
   const navigate = useNavigate();
@@ -345,6 +347,8 @@ export default function Checkout() {
   const [checkingPin, setCheckingPin] = useState(false);
   const [pinError, setPinError] = useState("");
   const [alternateContact, setAlternateContact] = useState(false);
+  const [priceChangeModal, setPriceChangeModal] = useState(null);
+  const [syncingCartReview, setSyncingCartReview] = useState(false);
 
   // BIET Campus Location Specification States
   const [isBietCampusSelected, setIsBietCampusSelected] = useState(PRE_BOOKING_CONFIG.isEnabled);
@@ -1130,35 +1134,28 @@ export default function Checkout() {
         ? `${formattedCustomTime} (Custom Slot)`
         : data.time;
 
-      const orderData = {
-        vendorId:
-          "6962ad3e962db6a05ddb10dd",
-
+      const baseOrderData = {
+        vendorId: "6962ad3e962db6a05ddb10dd",
         customerName: user.name,
         customerPhone: user.phone,
-
         pickupContact,
-
         pickup: {
           date: data.date,
           time: resolvedPickupTime,
           isCustomSlot,
           customTime: isCustomSlot ? data.customTime : "",
         },
-
         address: {
           fullAddress: resolvedFullAddress,
           landmark: resolvedLandmark,
           city: resolvedCity,
           state: resolvedState,
           pincode: resolvedPincode,
-
           location: {
             latitude: resolvedLocation.latitude,
             longitude: resolvedLocation.longitude,
           },
         },
-
         items: cart.map((item) => ({
           pricingId: item.pricingId || null,
           clothId: item.clothId || item.pricingId || null,
@@ -1173,12 +1170,13 @@ export default function Checkout() {
           appliedPromotion: item.appliedPromotion || null,
           appliedPromotionName: item.appliedPromotionName || null,
           service: item.service,
+          category: item.category || "",
+          variant: item.variant || "",
           careLevel:
             item.service === "Dry Clean"
               ? item.careLevel || "regular"
               : null,
         })),
-
         originalTotal: originalTotal || total,
         promotionalDiscount: promotionalDiscount || 0,
         deliveryFee,
@@ -1187,7 +1185,6 @@ export default function Checkout() {
         total: finalAmount,
         discount,
         couponCode: coupon || null,
-
         payment: {
           status: "pending",
           method: "COD",
@@ -1195,12 +1192,60 @@ export default function Checkout() {
         },
       };
 
-      navigate("/payment", {
-        state: { orderData },
+      // Generate & validate server-side CheckoutQuote snapshot before opening Payment
+      const quoteRes = await API.post("/orders/checkout-quote", {
+        ...baseOrderData,
+        expectedTotal: finalAmount,
+        checkClientDrift: true,
       });
+
+      const quoteDoc = quoteRes.data?.data;
+      const summary = quoteDoc?.pricingSummary || {};
+
+      const orderData = {
+        ...baseOrderData,
+        quoteId: quoteDoc?.quoteId || null,
+        pricingVersionHash: quoteDoc?.pricingVersionHash || null,
+        quoteExpiresAt: quoteDoc?.expiresAt || null,
+        items: Array.isArray(quoteDoc?.items) ? quoteDoc.items.map((it) => ({
+          ...it,
+          price: it.finalPrice,
+        })) : baseOrderData.items,
+        originalTotal: summary.originalTotal ?? baseOrderData.originalTotal,
+        promotionalDiscount: summary.promotionalDiscount ?? baseOrderData.promotionalDiscount,
+        deliveryFee: summary.deliveryFee ?? baseOrderData.deliveryFee,
+        handlingFee: summary.handlingFee ?? baseOrderData.handlingFee,
+        customSlotFee: summary.customSlotFee ?? baseOrderData.customSlotFee,
+        discount: summary.couponDiscount ?? baseOrderData.discount,
+        couponCode: summary.couponCode || baseOrderData.couponCode,
+        total: summary.finalAmount ?? baseOrderData.total,
+        payment: {
+          ...baseOrderData.payment,
+          amount: summary.finalAmount ?? baseOrderData.total,
+        },
+      };
+
+      sessionStorage.setItem("currentCheckoutOrderData", JSON.stringify(orderData));
+
+      navigate(
+        orderData.quoteId
+          ? `/payment?quoteId=${encodeURIComponent(orderData.quoteId)}`
+          : "/payment",
+        {
+          state: { orderData },
+        }
+      );
     } catch (error) {
-      console.error("CHECKOUT ERROR:", error);
-      toast.error("Unable to continue checkout. Please try again.");
+      const errData = error?.response?.data;
+      if (
+        error?.response?.status === 409 &&
+        (errData?.code === "PRICE_CHANGED" || errData?.code === "QUOTE_EXPIRED")
+      ) {
+        setPriceChangeModal(errData);
+      } else {
+        console.error("CHECKOUT ERROR:", error);
+        toast.error(errData?.message || "Unable to continue checkout. Please try again.");
+      }
     } finally {
       setLoading(false);
     }
@@ -2968,6 +3013,32 @@ export default function Checkout() {
         onDeleteAddress={(addr) => setAddressToDelete(addr)}
         onSetDefaultAddress={handleSetDefaultAddress}
         settingDefaultId={settingDefaultId}
+      />
+
+      <PriceChangedModal
+        open={Boolean(priceChangeModal)}
+        data={priceChangeModal}
+        syncing={syncingCartReview}
+        onReviewCart={async () => {
+          setSyncingCartReview(true);
+          try {
+            await syncCartWithLivePricing(priceChangeModal?.changedItems || []);
+          } finally {
+            setSyncingCartReview(false);
+            setPriceChangeModal(null);
+            navigate("/cart");
+          }
+        }}
+        onReturnToCart={async () => {
+          setSyncingCartReview(true);
+          try {
+            await syncCartWithLivePricing(priceChangeModal?.changedItems || []);
+          } finally {
+            setSyncingCartReview(false);
+            setPriceChangeModal(null);
+            navigate("/cart");
+          }
+        }}
       />
     </div>
   );

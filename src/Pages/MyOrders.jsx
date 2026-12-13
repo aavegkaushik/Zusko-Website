@@ -384,6 +384,15 @@ export default function MyOrders() {
                         >
                           {order.status?.replaceAll("-", " ").toUpperCase()}
                         </span>
+
+                        {order.status !== "completed" &&
+                          order.status !== "cancelled" &&
+                          order.supportStatus?.hasActiveTicket && (
+                            <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#FFFBEB] text-amber-800 border border-[#FFD700]">
+                              {order.supportStatus.publicMessage ||
+                                "Our Support Team is coordinating your order."}
+                            </span>
+                          )}
                       </div>
 
                       <div className="mt-3 text-sm text-gray-500 space-y-2">

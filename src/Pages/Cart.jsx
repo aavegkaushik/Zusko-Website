@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { CartContext } from "../context/CartContext";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -12,6 +12,8 @@ import {
   Calendar,
   Clock,
   AlertTriangle,
+  RefreshCw,
+  X,
 } from "lucide-react";
 import CouponSection from "../components/CouponSection.jsx";
 import { PRE_BOOKING_CONFIG } from "../config/preBookingConfig";
@@ -81,11 +83,33 @@ export default function Cart() {
     finalTotal,
     handlingCharge,
     discount,
+    couponMessage,
     increaseQty,
     decreaseQty,
+    syncCartWithLivePricing,
+    highlightedChangedItems = [],
+    clearPriceChangeHighlights,
+    pricingSyncing,
   } = useContext(CartContext);
   const navigate = useNavigate();
   const [showAllCoupons, setShowAllCoupons] = useState(false);
+  const hasSyncedOnMountRef = useRef(false);
+
+  useEffect(() => {
+    if (hasSyncedOnMountRef.current) return;
+    hasSyncedOnMountRef.current = true;
+    syncCartWithLivePricing();
+  }, [syncCartWithLivePricing]);
+
+  const getHighlightedChangeForItem = (item) => {
+    const id = String(item.pricingId || item._id || "");
+    return highlightedChangedItems.find(
+      (c) =>
+        (id && (String(c.pricingId || "") === id || String(c.itemId || "") === id)) ||
+        (String(c.itemName || "").toLowerCase() === String(item.name || "").toLowerCase() &&
+          (!c.service || c.service === item.service))
+    );
+  };
   const itemCount = cart.reduce((s, i) => s + i.qty, 0);
   const freeDeliveryThreshold = 499;
   const remaining = freeDeliveryThreshold - total;
@@ -310,6 +334,48 @@ export default function Cart() {
               </div>
             </div>
 
+            {/* Price Change Alert Banner */}
+            {(highlightedChangedItems.length > 0 || couponMessage) && (
+              <div
+                className={`mb-4 rounded-2xl border p-4 flex items-start justify-between gap-3 ${
+                  highlightedChangedItems.length > 0
+                    ? "bg-[#FFFDF0] border-[#FFD700] text-[#0A0A0A]"
+                    : "bg-amber-50 border-amber-200 text-amber-950"
+                }`}
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <RefreshCw
+                    size={16}
+                    className={`mt-0.5 shrink-0 ${
+                      pricingSyncing ? "animate-spin text-amber-600" : "text-amber-700"
+                    }`}
+                  />
+                  <div className="min-w-0 text-xs">
+                    <p className="font-black">
+                      {highlightedChangedItems.length > 0
+                        ? "Prices Updated — Please Review Before Checkout"
+                        : "Cart Offer Update"}
+                    </p>
+                    <p className="mt-0.5 text-gray-700 leading-relaxed">
+                      {highlightedChangedItems.length > 0
+                        ? "Price Changed! Some items or discounts in your cart have been refreshed to the latest rates. Review your updated total below and proceed explicitly."
+                        : couponMessage}
+                    </p>
+                  </div>
+                </div>
+                {highlightedChangedItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearPriceChangeHighlights}
+                    aria-label="Dismiss price update alert"
+                    className="rounded-lg p-1 text-gray-500 hover:bg-black/5 hover:text-gray-900"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* Section label */}
             <p className="text-[12px] font-bold text-gray-400 uppercase tracking-widest mb-3 px-0.5">
               Items ({cart.length})
@@ -324,6 +390,7 @@ export default function Cart() {
                     bg: "#F3F4F6",
                     color: "#6B7280",
                   };
+                  const priceChange = getHighlightedChangeForItem(item);
                   return (
                     <motion.div
                       key={`${item.name}-${item.service}-${item.careLevel || "regular"}`}
@@ -338,10 +405,22 @@ export default function Cart() {
                       }}
                       className="bg-white rounded-2xl overflow-hidden"
                       style={{
-                        boxShadow: "0 2px 12px rgba(0,0,0,0.06)",
-                        border: "1px solid #F0F0F0",
+                        boxShadow: priceChange
+                          ? "0 4px 18px rgba(255, 215, 0, 0.25)"
+                          : "0 2px 12px rgba(0,0,0,0.06)",
+                        border: priceChange
+                          ? "2px solid #FFD700"
+                          : "1px solid #F0F0F0",
                       }}
                     >
+                      {priceChange && (
+                        <div className="bg-[#0A0A0A] px-4 py-1.5 flex items-center justify-between text-[11px] font-bold text-[#FFD700]">
+                          <span>Price Updated</span>
+                          <span>
+                            ₹{priceChange.oldPrice} → ₹{priceChange.newPrice ?? item.price}
+                          </span>
+                        </div>
+                      )}
                       {/* Top: emoji + info */}
                       <div className="flex items-start gap-4 px-4 pt-4 pb-3">
                         <div
@@ -659,7 +738,10 @@ export default function Cart() {
 
         <button
           type="button"
-          onClick={() => navigate("/checkout")}
+          onClick={() => {
+            clearPriceChangeHighlights();
+            navigate("/checkout");
+          }}
           className="flex items-center gap-1.5 bg-black text-white px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-gray-800 transition"
         >
           Continue
@@ -695,7 +777,10 @@ export default function Cart() {
           >
             <motion.button
               whileTap={{ scale: 0.97 }}
-              onClick={() => navigate("/checkout")}
+              onClick={() => {
+                clearPriceChangeHighlights();
+                navigate("/checkout");
+              }}
               className="w-full flex items-center justify-between px-5 py-4 rounded-[18px]"
               style={{ background: "linear-gradient(135deg,#101010,#1e1700)" }}
             >
