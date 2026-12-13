@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import axios from "axios";
+import API from "../config/api";
 import {
   MapPin,
   Briefcase,
@@ -8,8 +8,6 @@ import {
   IndianRupee,
   ChevronRight,
 } from "lucide-react";
-
-const API = import.meta.env.VITE_API_URL;
 
 export default function JobDetails() {
   const { id } = useParams();
@@ -22,9 +20,7 @@ export default function JobDetails() {
   useEffect(() => {
     const fetchJob = async () => {
       try {
-        const { data } = await axios.get(
-          `${API}/api/careers/jobs/${id}`
-        );
+        const { data } = await API.get(`/careers/jobs/${id}`);
 
         setJob(data.job);
       } catch (err) {

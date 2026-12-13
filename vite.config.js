@@ -7,6 +7,8 @@ export default defineConfig({
   build: {
     target: "esnext",
     cssCodeSplit: true,
+    sourcemap: false,
+    assetsInlineLimit: 4096,
     chunkSizeWarningLimit: 800,
     rollupOptions: {
       output: {

@@ -3,10 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { Briefcase, HeartHandshake, MapPin, Search, Trophy, Users } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import JobModal from "../components/JobModal";
-import axios from "axios";
+import API from "../config/api";
 import CareerBg from "../assets/career.jpg"; // ⭐ Add your background image here
-
-const API = import.meta.env.VITE_API_URL;
 
 const pageVariants = {
   hidden: { opacity: 0, y: 20 },
@@ -55,11 +53,7 @@ const [searching, setSearching] = useState(false);
 useEffect(() => {
   const fetchJobs = async () => {
     try {
-      const { data } = await axios.get(
-        `${API}/careers/jobs`
-      );
-
-      console.log(data)
+      const { data } = await API.get("/careers/jobs");
 
       setJobs(data.jobs || []);
       setFilteredJobs(data.jobs || []);

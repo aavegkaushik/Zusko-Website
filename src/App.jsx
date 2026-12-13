@@ -38,6 +38,7 @@ const Cart = lazy(() => import("./Pages/Cart.jsx"));
 const Checkout = lazy(() => import("./Pages/Checkout.jsx"));
 const Payment = lazy(() => import("./Pages/Payment.jsx"));
 const Success = lazy(() => import("./Pages/Success.jsx"));
+const CashfreeReturn = lazy(() => import("./Pages/CashfreeReturn.jsx"));
 const TrackOrder = lazy(() => import("./Pages/TrackOrder.jsx"));
 const MyOrders = lazy(() => import("./Pages/MyOrders.jsx"));
 const RateOrder = lazy(() => import("./Pages/RateOrder.jsx"));
@@ -239,6 +240,15 @@ const App = () => {
                       <Payment />
                     </ProtectedRoute>
                   }
+                />
+
+                <Route
+                  path="/payment/cashfree-return"
+                  element={<CashfreeReturn />}
+                />
+                <Route
+                  path="/payment-return"
+                  element={<CashfreeReturn />}
                 />
 
                 <Route

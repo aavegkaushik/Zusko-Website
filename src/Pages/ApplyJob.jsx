@@ -1,11 +1,10 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
-import axios from "axios";
+import API from "../config/api";
 import { Loader2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useState } from "react";
 import toast from "react-hot-toast";
-const API = import.meta.env.VITE_API_URL;
 const ApplyJob = () => {
   const navigate = useNavigate();
   const { state: job } = useLocation();
@@ -26,8 +25,8 @@ const onSubmit = async (data) => {
     // resume file
     formData.append("resume", data.resume[0]);
 
-    const response = await axios.post(
-      `${API}/careers/apply`,
+    await API.post(
+      "/careers/apply",
       formData,
       {
         headers: {

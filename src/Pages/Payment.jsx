@@ -402,7 +402,10 @@ export default function Payment() {
         order_id: razorpayOrder.id,
         name: "Zusko Laundry",
         description: "Laundry & Dry Clean Booking",
-        image: "https://www.zusko.in/src/assets/zusko%20favicon.png",
+        image:
+          typeof window !== "undefined"
+            ? `${window.location.origin}/favicon.png`
+            : "https://zusko.in/favicon.png",
         prefill: {
           name:
             user?.name ||

@@ -26,7 +26,7 @@ import {
   CheckCircle2,
   X,
 } from "lucide-react";
-import API from "../config/api";
+import API, { API_ORIGIN } from "../config/api";
 import OrderAssistant from "../components/OrderAssistant";
 import { subscribeOrderTrackingWs } from "../utils/orderSocket";
 
@@ -456,7 +456,7 @@ export default function EnhancedTrackOrder() {
     if (!token || !id) return undefined;
 
     return subscribeOrderTrackingWs({
-      apiBaseUrl: import.meta.env.VITE_API_URL || API.defaults.baseURL,
+      apiBaseUrl: API_ORIGIN,
       socketUrl: import.meta.env.VITE_SOCKET_URL,
       orderId: id,
       token,
